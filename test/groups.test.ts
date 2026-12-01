@@ -13,6 +13,7 @@ import {
   shiftNode,
   ungroup,
   wrapInGroup,
+  expandPassThrough,
   type FlatList,
   type TreeItem,
 } from '../src/core/groups';
@@ -113,5 +114,50 @@ describe('strom skupin', () => {
     const merged = { id: 'm', parentId: null, isGroup: false, visible: true };
     expect(spec(collapseNodes(list, ['a', 'c'], { item: merged, children: [] }))).toBe('b>g G:g m d');
     expect(collapseNodes(list, [], null)).toBeNull();
+  });
+});
+
+describe('rozvinutí průchozích skupin (mezipaměť složení)', () => {
+  type P = { id: string; parentId: string | null; isGroup: boolean; visible: boolean; opacity: number; blendMode: string; clipped: boolean; hasActiveMask: boolean };
+  /** Zápis jako výše; příznaky za lomítkem: o = krytí 50 %, h = skrytá, m = maska, c = ořezaná, x = režim Násobit. */
+  const list = (s: string): P[] =>
+    s.split(' ').map((t) => {
+      const [body, flags = ''] = t.split('/');
+      const [head, parent] = body.split('>');
+      const isGroup = head.startsWith('G:');
+      return {
+        id: isGroup ? head.slice(2) : head,
+        parentId: parent ?? null,
+        isGroup,
+        visible: !flags.includes('h'),
+        opacity: flags.includes('o') ? 0.5 : 1,
+        blendMode: flags.includes('x') ? 'multiply' : 'source-over',
+        clipped: flags.includes('c'),
+        hasActiveMask: flags.includes('m'),
+      };
+    });
+  const ids = (s: string) =>
+    expandPassThrough(buildTree(list(s)))
+      .map((n) => n.item.id)
+      .join(' ');
+
+  it('průchozí skupina (i vnořená) se nahradí obsahem', () => {
+    expect(ids('bg a>g b>h G:h>g G:g c')).toBe('bg a b c');
+  });
+
+  it('skupina s krytím, režimem, maskou nebo skrytá zůstane celá', () => {
+    expect(ids('a>g G:g/o')).toBe('g');
+    expect(ids('a>g G:g/x')).toBe('g');
+    expect(ids('a>g G:g/m')).toBe('g');
+    expect(ids('a>g G:g/h')).toBe('g');
+    // Uvnitř neprůchozí skupiny se nic nerozvíjí (dělí se jen úroveň, kde skupina leží).
+    expect(ids('a>h G:h>g G:g/o')).toBe('g');
+  });
+
+  it('ořezová maska: základ ani skupina se spodní ořezanou vrstvou se nerozvinou', () => {
+    expect(ids('a>g G:g c/c')).toBe('g c');
+    expect(ids('bg a>g/c b>g G:g')).toBe('bg g');
+    // Ořezaná vrstva uvnitř skupiny nad svým základem nevadí.
+    expect(ids('bg a>g b>g/c G:g')).toBe('bg a b');
   });
 });

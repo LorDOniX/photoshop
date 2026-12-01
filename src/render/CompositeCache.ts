@@ -1,18 +1,21 @@
-import { createCanvas, get2d, unionRect, type Rect } from '../core/canvas';
+import { clipRect, createCanvas, get2d, unionRect, type Rect } from '../core/canvas';
 import { effectPadding } from '../core/effects';
-import { buildTree, type TreeNode } from '../core/groups';
+import { buildTree, expandPassThrough, type TreeNode } from '../core/groups';
 import type { DocChange, ImageDocument } from '../core/ImageDocument';
 import type { Layer } from '../core/Layer';
+import { layerRectWithEffects } from '../core/merge';
 import { compositeRegion, drawNodes } from './composite';
 
 /*
- * Rychlé překreslování velkých dokumentů. Kořenové uzly stromu vrstev se rozdělí na tři úseky:
+ * Rychlé překreslování velkých dokumentů. Uzly stromu vrstev (průchozí skupiny rozvinuté na svůj obsah – kreslí se
+ * stejně) se rozdělí na tři úseky:
  *   pod   – hotové složení v plátně `under`,
  *   střed – uzel s aktivní vrstvou (u ořezové masky celá ořezová skupina) – skládá se při každé změně,
  *   nad   – hotové složení v plátně `over`.
- * Úpravy aktivní vrstvy (tah štětcem, krytí, přesun) tak stojí jen „pod + střed + nad“ a u tahu jen
- * ve změněném výřezu. Úsek „nad“ jde předskládat jen tehdy, když se celý skládá režimem Normální
- * (operace „přes“ je asociativní); jinak se rozdělení nepoužije a skládá se vše (ale stále jen ve výřezu).
+ * Úpravy aktivní vrstvy (tah štětcem, krytí, přesun) tak stojí jen „pod + střed + nad“ a jen ve změněném výřezu:
+ * u tahu výřez tahu, u změny vlastností (krytí, režim, posun, maska) rozsah středu před a po změně. Úsek „nad“
+ * jde předskládat jen tehdy, když se celý skládá režimem Normální (operace „přes“ je asociativní); jinak se rozdělení
+ * nepoužije a skládá se vše (ale stále jen ve výřezu).
  */
 
 interface Split {
@@ -43,6 +46,25 @@ function collectIds(nodes: readonly TreeNode<Layer>[], out: Set<string>): Set<st
   return out;
 }
 
+/**
+ * Kam až uzly kreslí (vrstvy včetně přesahu stylů); 'all' = vrstva úprav (mění všechno pod sebou), null = nic.
+ * Skupiny a ořezané vrstvy nekreslí mimo své vrstvy, takže stačí sjednocení vrstev s pixely.
+ */
+function extentOf(nodes: readonly TreeNode<Layer>[]): Rect | 'all' | null {
+  let rect: Rect | null = null;
+  for (const n of nodes) {
+    const l = n.item;
+    if (l.adjustment) return 'all';
+    const inner = l.isGroup ? extentOf(n.children) : layerRectWithEffects(l);
+    if (inner === 'all') return 'all';
+    if (inner) rect = unionRect(rect, inner);
+  }
+  return rect;
+}
+
+/** Strom vrstev pro dělení: průchozí skupiny rozvinuté na obsah. */
+const splitNodes = (doc: ImageDocument) => expandPassThrough(buildTree(doc.layers));
+
 export class CompositeCache {
   /** Výsledné složení dokumentu. */
   composite: HTMLCanvasElement;
@@ -53,6 +75,8 @@ export class CompositeCache {
   private allDirty = true;
   /** Neplatný střed – celý (true) nebo jen výřez. */
   private midDirty: Rect | true | null = null;
+  /** Rozsah středu při posledním skládání (null = nic, 'all' = celý dokument). */
+  private midExtent: Rect | 'all' | null = 'all';
 
   constructor(private doc: ImageDocument) {
     this.composite = createCanvas(doc.width, doc.height);
@@ -72,12 +96,19 @@ export class CompositeCache {
     if (c.kind === 'selection' || c.kind === 'guides' || c.kind === 'slices') return;
     if (c.kind === 'pixels' || c.kind === 'props') {
       if (this.split?.midIds.has(c.layerId)) {
-        if (c.kind === 'pixels' && c.rect && this.midDirty !== true) {
+        if (this.midDirty === true) return;
+        if (c.kind === 'pixels' && c.rect) {
           // Stín / tah vrstvy sahá i mimo změněné pixely.
           const pad = effectPadding(this.doc.getLayer(c.layerId)?.effects);
           const r = c.rect;
           this.midDirty = unionRect(this.midDirty, { x: r.x - pad, y: r.y - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
-        } else this.midDirty = true;
+        } else {
+          // Krytí, režim, posun, maska…: změnit se může jen to, kam střed kreslil předtím a kam kreslí teď.
+          const now = extentOf(this.split.mid);
+          const before = this.midExtent;
+          if (now === 'all' || before === 'all') this.midDirty = true;
+          else for (const r of [before, now]) if (r) this.midDirty = unionRect(this.midDirty, r);
+        }
         // Změna režimu prolnutí apod. se projeví v klíči struktury – update() pak rozdělení přepočítá.
         return;
       }
@@ -85,10 +116,11 @@ export class CompositeCache {
     this.allDirty = true;
   }
 
-  /** Klíč struktury: pořadí, rodiče, aktivní vrstva a vlastnosti ovlivňující rozdělení. */
+  /** Klíč struktury: pořadí, rodiče, aktivní vrstva a vlastnosti ovlivňující rozdělení (i rozvinutí skupin). */
   private structureKey(): string {
     const d = this.doc;
-    return `${d.width}x${d.height}|${d.activeLayerId}|${d.layers.map((l) => `${l.id}:${l.parentId}:${l.clipped ? 1 : 0}:${l.blendMode}:${l.isGroup ? (l.opacity >= 1 ? 'g1' : 'g') : ''}${l.adjustment ? 'a' : ''}`).join(',')}`;
+    const group = (l: Layer) => (l.isGroup ? `${l.opacity >= 1 ? 'g1' : 'g'}${l.visible ? 'v' : ''}${l.hasActiveMask ? 'm' : ''}` : '');
+    return `${d.width}x${d.height}|${d.activeLayerId}|${d.layers.map((l) => `${l.id}:${l.parentId}:${l.clipped ? 1 : 0}:${l.blendMode}:${group(l)}${l.adjustment ? 'a' : ''}`).join(',')}`;
   }
 
   /** Rozdělí kořenové uzly na pod / střed / nad podle aktivní vrstvy. */
@@ -128,7 +160,7 @@ export class CompositeCache {
     if (!this.allDirty && this.split && this.split.key !== key) this.allDirty = true;
 
     if (this.allDirty) {
-      const roots = buildTree(doc.layers);
+      const roots = splitNodes(doc);
       const parts = this.computeSplit(roots);
       this.under = parts.under.length ? this.canvasFor(this.under) : null;
       this.over = parts.over.length ? this.canvasFor(this.over) : null;
@@ -144,14 +176,19 @@ export class CompositeCache {
       compositeRegion(get2d(this.composite), parts.mid, null, this.under, this.over);
       this.allDirty = false;
       this.midDirty = null;
+      this.midExtent = extentOf(parts.mid);
       return 'all';
     }
     if (!this.midDirty || !this.split) return null;
-    const rect = this.midDirty === true ? null : this.midDirty;
-    // Strom středu se staví znovu (vlastnosti uzlů se mohly změnit, objekty vrstev zůstávají).
-    const mid = buildTree(doc.layers).filter((n) => this.split!.midIds.has(n.item.id));
-    compositeRegion(get2d(this.composite), mid, rect, this.under, this.over);
+    const dirty = this.midDirty;
     this.midDirty = null;
+    // Strom středu se staví znovu (vlastnosti uzlů se mohly změnit, objekty vrstev zůstávají).
+    const mid = splitNodes(doc).filter((n) => this.split!.midIds.has(n.item.id));
+    this.midExtent = extentOf(mid);
+    const rect = dirty === true ? null : clipRect(dirty, doc.width, doc.height);
+    // Výřez úplně mimo dokument nic viditelného nemění.
+    if (dirty !== true && !rect) return null;
+    compositeRegion(get2d(this.composite), mid, rect, this.under, this.over);
     return rect ?? 'all';
   }
 

@@ -597,6 +597,22 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   od nuly), vypnutí, posun se skupinou, ořez zelené vrstvy do skupiny, štětec do masky skupiny myší, povolený filtr,
   projekt a PSD tam a zpět, otočení dokumentu, Sloučit skupinu a zpět, náhled v panelu.
 
+## Verze 0.30 – Mezipaměť složení uvnitř skupin a menší přeskládání (hotovo)
+
+- groups.ts: `expandPassThrough` – průchozí skupiny (viditelné, 100 %, Normální, bez masky) se pro dělení složení
+  rekurzivně nahradí svým obsahem; kreslí se stejně (`drawNodes` je u průchozí skupiny kreslí přímo do okolí). Nerozvine
+  se skupina, která je základem ořezové masky, ani skupina, jejíž spodní vrstva je ořezaná (ořez by se napojil jinam).
+- CompositeCache: dělí rozvinutý seznam, takže při úpravě vrstvy uvnitř skupiny se „pod“ a „nad“ předskládají i ze
+  sourozenců ve skupině a střed je jen vrstva (ořezová skupina). Klíč struktury zahrnuje i viditelnost a masku skupin
+  (mění rozvinutí).
+- Změna vlastností ve středu (krytí, režim, posun, maska, nový obsah vrstvy bez výřezu): přeskládá se jen sjednocení
+  rozsahu středu před změnou (`midExtent` z posledního skládání) a po ní – vrstvy včetně přesahu stylů, vrstva úprav =
+  celý dokument; výřez oříznutý na dokument (mimo něj nic). Renderer pak i zmenšenou kopii obrazu obnoví jen ve výřezu.
+- Testy: rozvinutí (vnořené, krytí, režim, maska, skrytí, ořezová maska nad skupinou i uvnitř); e2e 120 náhodných operací
+  (tah, krytí, posun, masky vrstev a skupin, ořez, skrytí a krytí skupiny, režim, zpět) – mezipaměť = výpočet od nuly
+  (odchylka nejvýš 1); dokument 4000 × 3000 s 21 vrstvami ve skupině: střed = 1 vrstva, posun malé vrstvy přeskládá
+  325 × 200 px a krytí 300 × 200 px místo celé skupiny přes celých 12 Mpx.
+
 ## Plán dalších verzí
 
 ### Další
@@ -605,4 +621,4 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
 - Svislý text, styly odstavce.
 - Náhled zdroje uvnitř štětce razítka; retušování ve workeru; airbrush (sčítání efektu během tahu) a tlak pera.
 - Řezy podle vrstev (řez z obsahu vrstvy, který se posouvá s ní), zamknutí řezů; perspektivní oříznutí.
-- Výkon dál: rozdělení i pro vrstvy uvnitř skupin, změna krytí bez přepočtu zmenšeniny celého obrazu, případně WebGL.
+- Výkon dál: předskládání i uvnitř skupin s krytím / režimem / maskou (izolovaná skupina), případně WebGL.

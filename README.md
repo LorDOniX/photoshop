@@ -213,7 +213,8 @@ obsahu vrstvy) barvou popředí – uvnitř, na střed nebo vně, s kulatými ro
 *pozice* – vrstvu nejde posunout; *vše* – všechny tři zámky. Zámky se ukládají do projektu.
 
 **Velké obrázky a paměť:** při úpravách se překresluje jen změněná oblast a vrstvy pod / nad upravovanou vrstvou se drží
-předskládané, takže kreslení zůstává plynulé i u velkých dokumentů s mnoha vrstvami. Historie drží kopie pixelů – nad limitem
+předskládané (i uvnitř skupin se 100 % a režimem Normální), takže kreslení zůstává plynulé i u velkých dokumentů s mnoha
+vrstvami; změna krytí, režimu nebo posun vrstvy přeskládá jen plochu té vrstvy. Historie drží kopie pixelů – nad limitem
 (výchozí 1 GB na dokument, Úpravy → Předvolby, `Ctrl+K`) se zahazují nejstarší kroky; panel Historie ukazuje obsazenou paměť,
 v jeho nabídce ≡ je *Vymazat historii*. Kouzelná hůlka a magnetické laso (mapa hran, přichycení, hledání cesty) se počítají
 ve vlastním workeru, který si drží obraz dokumentu – laso tak zůstává plynulé i u velkých fotek.

@@ -283,3 +283,39 @@ export function isClippingBase<T extends TreeItem & { clipped: boolean }>(items:
   const above = loc.siblings[loc.index + 1]?.item;
   return !!above && !above.isGroup && above.clipped;
 }
+
+/** Vlastnosti, podle kterých se pozná průchozí skupina. */
+export interface PassThroughItem extends TreeItem {
+  visible: boolean;
+  opacity: number;
+  blendMode: string;
+  clipped: boolean;
+  readonly hasActiveMask: boolean;
+}
+
+const clippedLayer = (n: TreeNode<PassThroughItem> | undefined) => !!n && !n.item.isGroup && n.item.clipped;
+
+/**
+ * Uzly, ve kterých jsou průchozí skupiny (rekurzivně) nahrazené svým obsahem – kreslí se úplně stejně, ale mezipaměť
+ * složení pak může předskládat i vrstvy uvnitř skupiny. Průchozí = viditelná, 100 %, Normální, bez masky. Nerozvine
+ * se skupina, která je základem ořezové masky (ořezaná vrstva nad ní by se napojila na její horní vrstvu), ani skupina,
+ * jejíž spodní vrstva je ořezaná (napojila by se na vrstvu pod skupinou).
+ */
+export function expandPassThrough<T extends PassThroughItem>(nodes: readonly TreeNode<T>[]): TreeNode<T>[] {
+  const out: TreeNode<T>[] = [];
+  nodes.forEach((n, i) => {
+    const g = n.item;
+    const pass =
+      g.isGroup &&
+      g.visible &&
+      g.opacity >= 1 &&
+      g.blendMode === 'source-over' &&
+      !g.hasActiveMask &&
+      n.children.length > 0 &&
+      !clippedLayer(nodes[i + 1]) &&
+      !clippedLayer(n.children[0]);
+    if (pass) out.push(...expandPassThrough(n.children));
+    else out.push(n);
+  });
+  return out;
+}
