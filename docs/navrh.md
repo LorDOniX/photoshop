@@ -683,13 +683,35 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   ztmavení s tlakem síly a velikosti, rozmazání s tlakem, předvolby v panelu (výběr, zvýraznění, nová, po obnovení
   stránky, smazání); regrese štětce z 0.31 a 0.32.
 
+## Verze 0.34 – Barevná dynamika a textura štětce, plechovka se vzorkem (hotovo)
+
+- color.ts: `rgbToHsb` / `hsbToRgb`.
+- paint/brushTip.ts: nová pole špičky – barevná dynamika (`fgBgJitter`, `hueJitter` ±180° při 100 %, `saturationJitter`,
+  `brightnessJitter`, `purity` −1..1, `colorPerTip`) a textura (`texture` = id vzorku, `textureScale`, `textureDepth`,
+  `textureInvert`, `textureMode` násobit / odečíst); normalizace, `isPlainTip` je bere v úvahu. `dabColor` – náhodně
+  mezi popředím a pozadím, posun v HSB, čistota; `textureLuminance` (průhledné = bílá) a `applyTexture`.
+- paint/brushDraw.ts: `drawTipDab` umí jinou barvu než výchozí (ostrá elipsa = výplň, měkká = vlastní přechod, tvar
+  z obrázku přebarvený v pomocném plátně).
+- paint/dabStroke.ts: barvy `colors` (jen štětec a tužka na pixelech – ne guma, maska, automatické mazání ani razítka)
+  pro každý otisk, nebo jedna náhodná barva celého tahu; textura ve výstupu stopy (`update`: alfa × strop × textura,
+  dlaždice podle polohy v dokumentu `origin`). `drawStrokePreview` je teď tady a kreslí přes `DabStroke` (náhled ukazuje
+  texturu i barvy).
+- BrushPanel: oddíly Barevná dynamika a Textura (výběr vzorku dialogem, Žádná, měřítko, hloubka, invertovat, režim);
+  s barevnou dynamikou náhled tahu v barvách popředí a pozadí.
+- FillTool: *Výplň: Vzorek* s výběrem vzorku – dlaždice od počátku dokumentu; do masky ani se smazaným vzorkem ne
+  (upozornění).
+- Testy: HSB tam a zpět, barva otisku (popředí / pozadí, odstín, jas, sytost, čistota), normalizace nových polí,
+  jas textury a ubrání krytí. E2e: odstín na každý otisk vs. jednou za tah, popředí / pozadí bez zelené složky,
+  čistota, maska bez barevné dynamiky, textura šachovnice podle dokumentu (i na posunuté vrstvě), hloubka 0, razítko
+  s texturou, plechovka se vzorkem a odmítnutí v masce, výběr textury v panelu; regrese 0.31–0.33.
+
 ## Plán dalších verzí
 
 ### Další
 - Rychlý výběr ve workeru (každý bod tahu je malá výplň – zatím stačí hlavní vlákno); úpravy obrazu po pruzích.
-- Obrys (kontura) úkosu, záře a saténu; vzorek jako zdroj plechovky a štětce; styly skupin.
+- Obrys (kontura) úkosu, záře a saténu; styly skupin.
 - Svislý text, styly odstavce.
 - Retušování ve workeru; tvar špičky i u rozostření / ztmavení… (zatím vlastní kulatá s tvrdostí), tlak u gumy pozadí
-  a nahrazení barvy; barevná dynamika, textura a duální štětec; předvolby nástrojů (i s režimem, krytím a tokem).
+  a nahrazení barvy; duální štětec, textura pro každý otisk; předvolby nástrojů (i s režimem, krytím a tokem).
 - Řezy podle vrstev (řez z obsahu vrstvy, který se posouvá s ní), zamknutí řezů; perspektivní oříznutí.
 - Výkon dál: předskládání i uvnitř skupin s krytím / režimem / maskou (izolovaná skupina), případně WebGL.

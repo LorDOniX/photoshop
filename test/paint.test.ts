@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { averageColor, parseHex, toHex } from '../src/core/color';
+import { averageColor, hsbToRgb, parseHex, rgbToHsb, toHex } from '../src/core/color';
 import { restoreAlphaData } from '../src/core/paint/alpha';
 import { placeDabs, smoothTowards } from '../src/core/paint/dabs';
 import {
+  applyTexture,
+  dabColor,
+  hasColorDynamics,
+  textureLuminance,
   allTipShapes,
   dabSpacing,
   DEFAULT_TIP,
@@ -340,5 +344,55 @@ describe('předvolby štětce', () => {
     expect(getBrushPreset('user:p')).toBeUndefined();
     off();
     expect(calls).toBe(3);
+  });
+});
+
+describe('barevná dynamika a textura štětce', () => {
+  const constant = (v: number) => () => v;
+
+  it('HSB tam a zpět', () => {
+    expect(rgbToHsb(255, 0, 0)).toEqual([0, 1, 1]);
+    expect(rgbToHsb(0, 0, 0)).toEqual([0, 0, 0]);
+    expect(rgbToHsb(0, 128, 255)[0]).toBeCloseTo(209.9 / 360, 3);
+    for (const c of [[12, 200, 90], [255, 255, 255], [100, 50, 180], [0, 0, 0]]) {
+      const back = hsbToRgb(...rgbToHsb(c[0], c[1], c[2]));
+      expect([back.r, back.g, back.b].map(Math.round)).toEqual(c);
+    }
+    expect(hsbToRgb(1.5, 1, 1)).toMatchObject({ r: 0, g: 255, b: 255 });
+  });
+
+  it('barva otisku', () => {
+    const tip = { ...DEFAULT_TIP };
+    expect(dabColor('#ff0000', '#0000ff', tip, Math.random)).toBe('#ff0000');
+    expect(hasColorDynamics(tip)).toBe(false);
+    // Popředí / pozadí: náhoda 1 při 100 % = pozadí, při 50 % = půl cesty.
+    expect(dabColor('#ff0000', '#0000ff', { ...tip, fgBgJitter: 1 }, constant(1))).toBe('#0000ff');
+    expect(dabColor('#000000', '#ffffff', { ...tip, fgBgJitter: 0.5 }, constant(1))).toBe('#808080');
+    // Odstín 100 % = ±180°: červená → azurová.
+    expect(dabColor('#ff0000', '#000', { ...tip, hueJitter: 1 }, constant(1))).toBe('#00ffff');
+    expect(dabColor('#ff0000', '#000', { ...tip, brightnessJitter: 0.5 }, constant(0))).toBe('#800000');
+    expect(dabColor('#ff8080', '#000', { ...tip, saturationJitter: 1 }, constant(1))).toBe('#ff0000');
+    // Čistota: −100 % = šedá, +100 % = plně sytá.
+    expect(dabColor('#ff8080', '#000', { ...tip, purity: -1 }, Math.random)).toBe('#ffffff');
+    expect(dabColor('#ff8080', '#000', { ...tip, purity: 1 }, Math.random)).toBe('#ff0000');
+    expect(isPlainTip({ ...tip, purity: 0.2 })).toBe(false);
+    expect(isPlainTip({ ...tip, texture: 'builtin:noise' })).toBe(false);
+  });
+
+  it('normalizace nových polí', () => {
+    const t = normalizeTip({ purity: -3, textureScale: 0, textureMode: 'x' as never, colorPerTip: false, texture: 'builtin:noise' });
+    expect([t.purity, t.textureScale, t.textureMode, t.colorPerTip, t.texture, t.textureDepth]).toEqual([-1, 0.1, 'multiply', false, 'builtin:noise', 1]);
+    expect(normalizeTip({}).colorPerTip).toBe(true);
+  });
+
+  it('textura: jas vzorku a ubrání krytí', () => {
+    const lum = textureLuminance({ width: 3, height: 1, data: new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 0]) }, false);
+    expect(Array.from(lum)).toEqual([0, 1, 1]);
+    expect(Array.from(textureLuminance({ width: 1, height: 1, data: new Uint8ClampedArray([0, 0, 0, 255]) }, true))).toEqual([1]);
+    expect(applyTexture(200, 1, 1, 'multiply')).toBe(200);
+    expect(applyTexture(200, 0, 1, 'multiply')).toBe(0);
+    expect(applyTexture(200, 0.5, 0.5, 'multiply')).toBe(150);
+    expect(applyTexture(200, 0.5, 1, 'subtract')).toBeCloseTo(72.5);
+    expect(applyTexture(100, 0.5, 1, 'subtract')).toBe(0);
   });
 });

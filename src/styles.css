@@ -1655,3 +1655,6 @@ input.brush-value {
 .brush-preset-add {
   font-size: 16px;
 }
+.brush-texture-swatch {
+  flex: none;
+}

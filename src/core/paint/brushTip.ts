@@ -1,3 +1,4 @@
+import { hsbToRgb, parseHex, rgbToHsb, toHex } from '../color';
 import type { StrokePoint } from './dabs';
 
 /*
@@ -35,7 +36,28 @@ export interface BrushTip {
   /** Přenos: kolísání krytí (strop krytí v místě otisku) a toku (krytí jednoho otisku) 0..1. */
   opacityJitter: number;
   flowJitter: number;
+  /**
+   * Barevná dynamika (jen štětec a tužka na pixelech): kolísání mezi popředím a pozadím, odstínu (1 = ±180°),
+   * sytosti a jasu 0..1, čistota −1..1 (méně / více syté), `colorPerTip` = nová barva pro každý otisk (jinak jednou za tah).
+   */
+  fgBgJitter: number;
+  hueJitter: number;
+  saturationJitter: number;
+  brightnessJitter: number;
+  purity: number;
+  colorPerTip: boolean;
+  /**
+   * Textura: vzorek (id) prosvítá tahem – tmavá místa vzorku ubírají barvu. Měřítko 0.1..10, hloubka 0..1,
+   * invertovat, režim násobit (plynule) / odečíst (zrnitě). Dlaždice začínají v počátku dokumentu.
+   */
+  texture: string | null;
+  textureScale: number;
+  textureDepth: number;
+  textureInvert: boolean;
+  textureMode: TextureMode;
 }
+
+export type TextureMode = 'multiply' | 'subtract';
 
 export const DEFAULT_TIP: BrushTip = {
   shape: null,
@@ -54,6 +76,17 @@ export const DEFAULT_TIP: BrushTip = {
   countJitter: 0,
   opacityJitter: 0,
   flowJitter: 0,
+  fgBgJitter: 0,
+  hueJitter: 0,
+  saturationJitter: 0,
+  brightnessJitter: 0,
+  purity: 0,
+  colorPerTip: true,
+  texture: null,
+  textureScale: 1,
+  textureDepth: 1,
+  textureInvert: false,
+  textureMode: 'multiply',
 };
 
 /** Načte uloženou špičku – chybějící nebo neplatné hodnoty nahradí výchozími a meze ořízne. */
@@ -78,6 +111,17 @@ export function normalizeTip(raw: Partial<BrushTip> | null | undefined): BrushTi
   t.countJitter = num(raw.countJitter, 0, 0, 1);
   t.opacityJitter = num(raw.opacityJitter, 0, 0, 1);
   t.flowJitter = num(raw.flowJitter, 0, 0, 1);
+  t.fgBgJitter = num(raw.fgBgJitter, 0, 0, 1);
+  t.hueJitter = num(raw.hueJitter, 0, 0, 1);
+  t.saturationJitter = num(raw.saturationJitter, 0, 0, 1);
+  t.brightnessJitter = num(raw.brightnessJitter, 0, 0, 1);
+  t.purity = num(raw.purity, 0, -1, 1);
+  t.colorPerTip = raw.colorPerTip !== false;
+  t.texture = typeof raw.texture === 'string' ? raw.texture : null;
+  t.textureScale = num(raw.textureScale, 1, 0.1, 10);
+  t.textureDepth = num(raw.textureDepth, 1, 0, 1);
+  t.textureInvert = raw.textureInvert === true;
+  t.textureMode = raw.textureMode === 'subtract' ? 'subtract' : 'multiply';
   return t;
 }
 
@@ -93,8 +137,64 @@ export function isPlainTip(t: BrushTip): boolean {
     t.scatter === 0 &&
     t.count === 1 &&
     t.opacityJitter === 0 &&
-    t.flowJitter === 0
+    t.flowJitter === 0 &&
+    !hasColorDynamics(t) &&
+    t.texture === null
   );
+}
+
+/** Mění se barva tahu? (čistota mění barvu i bez náhody) */
+export function hasColorDynamics(t: BrushTip): boolean {
+  return t.fgBgJitter > 0 || t.hueJitter > 0 || t.saturationJitter > 0 || t.brightnessJitter > 0 || t.purity !== 0;
+}
+
+/**
+ * Barva otisku podle barevné dynamiky: náhodně mezi popředím a pozadím (až do `fgBgJitter`), pak posun odstínu,
+ * sytosti a jasu o náhodnou část kolísání (oběma směry) a čistota (záporná ubírá sytost, kladná přidává).
+ */
+export function dabColor(fg: string, bg: string, t: BrushTip, random: () => number): string {
+  const a = parseHex(fg);
+  let r = a.r;
+  let g = a.g;
+  let b = a.b;
+  if (t.fgBgJitter > 0) {
+    const k = random() * t.fgBgJitter;
+    const c = parseHex(bg);
+    r += (c.r - r) * k;
+    g += (c.g - g) * k;
+    b += (c.b - b) * k;
+  }
+  let [h, s, v] = rgbToHsb(r, g, b);
+  if (t.hueJitter > 0) h += ((random() * 2 - 1) * t.hueJitter) / 2;
+  if (t.saturationJitter > 0) s += (random() * 2 - 1) * t.saturationJitter;
+  if (t.brightnessJitter > 0) v += (random() * 2 - 1) * t.brightnessJitter;
+  s = Math.max(0, Math.min(1, s));
+  if (t.purity < 0) s *= 1 + t.purity;
+  else if (t.purity > 0) s += (1 - s) * t.purity;
+  return toHex(hsbToRgb(h, s, v));
+}
+
+/**
+ * Jas textury 0..1 pro každý pixel vzorku (průhledné = bílá, tedy bez vlivu); s invertováním obráceně.
+ */
+export function textureLuminance(pattern: { width: number; height: number; data: Uint8ClampedArray }, invert: boolean): Float32Array {
+  const out = new Float32Array(pattern.width * pattern.height);
+  const d = pattern.data;
+  for (let p = 0, i = 0; p < out.length; p++, i += 4) {
+    const a = d[i + 3] / 255;
+    const lum = ((0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255) * a + (1 - a);
+    out[p] = invert ? 1 - lum : lum;
+  }
+  return out;
+}
+
+/**
+ * Krytí stopy po textuře (0..255): násobit = krytí × (1 − hloubka × (1 − jas)), odečíst = krytí − hloubka × (1 − jas) × 255
+ * – tmavá místa vzorku barvu ubírají, odečtení dělá ostřejší zrno (slabá místa tahu zmizí úplně).
+ */
+export function applyTexture(alpha: number, lum: number, depth: number, mode: TextureMode): number {
+  const dark = depth * (1 - lum);
+  return mode === 'subtract' ? Math.max(0, alpha - dark * 255) : alpha * (1 - dark);
 }
 
 /** Jeden otisk špičky. */

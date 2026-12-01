@@ -1,7 +1,10 @@
 import { X } from 'lucide';
 import type { Editor } from '../core/Editor';
-import { drawStrokePreview, drawTipThumb } from '../core/paint/brushDraw';
-import { allTipShapes, DEFAULT_TIP, onTipShapesChange, type BrushTip } from '../core/paint/brushTip';
+import { drawTipThumb } from '../core/paint/brushDraw';
+import { drawStrokePreview } from '../core/paint/dabStroke';
+import { allTipShapes, DEFAULT_TIP, hasColorDynamics, onTipShapesChange, type BrushTip, type TextureMode } from '../core/paint/brushTip';
+import { getPattern, onPatternsChange } from '../core/patterns';
+import { patternCss, showPatternPicker } from './patternPicker';
 import { allBrushPresets, matchesPreset, onBrushPresetsChange, type BrushPreset } from '../core/paint/brushPresets';
 import { removeUserBrushPreset, removeUserTipShape } from '../io/library';
 import { h } from './dom';
@@ -9,7 +12,7 @@ import { icon } from './icons';
 
 /*
  * Panel Štětec (F5, Okno → Štětec, ikona v doku): předvolby, špičky (kulaté a tvary z obrázku), tvar špičky,
- * dynamika tvaru, rozptyl a přenos. Nastavení sdílí Štětec, Guma a Tužka a pamatuje si ho prohlížeč.
+ * dynamika tvaru, rozptyl, přenos, barevná dynamika a textura. Nastavení sdílí Štětec, Guma a Tužka a pamatuje si ho prohlížeč.
  */
 
 type NumKey = { [K in keyof BrushTip]: BrushTip[K] extends number ? K : never }[keyof BrushTip];
@@ -80,6 +83,23 @@ export class BrushPanel {
           this.slider({ key: 'opacityJitter', label: 'Kolísání krytí', min: 0, max: 100, unit: '%', scale: 100 }),
           this.slider({ key: 'flowJitter', label: 'Kolísání toku', min: 0, max: 100, unit: '%', scale: 100 }),
         ),
+        section(
+          'Barevná dynamika',
+          this.slider({ key: 'fgBgJitter', label: 'Popředí / pozadí', min: 0, max: 100, unit: '%', scale: 100 }),
+          this.slider({ key: 'hueJitter', label: 'Kolísání odstínu', min: 0, max: 100, unit: '%', scale: 100 }),
+          this.slider({ key: 'saturationJitter', label: 'Kolísání sytosti', min: 0, max: 100, unit: '%', scale: 100 }),
+          this.slider({ key: 'brightnessJitter', label: 'Kolísání jasu', min: 0, max: 100, unit: '%', scale: 100 }),
+          this.slider({ key: 'purity', label: 'Čistota', min: -100, max: 100, unit: '%', scale: 100 }),
+          this.check('colorPerTip', 'Na každý otisk (jinak jednou za tah)'),
+        ),
+        section(
+          'Textura',
+          this.texturePicker(),
+          this.slider({ key: 'textureScale', label: 'Měřítko', min: 10, max: 1000, unit: '%', scale: 100 }),
+          this.slider({ key: 'textureDepth', label: 'Hloubka', min: 0, max: 100, unit: '%', scale: 100 }),
+          this.check('textureInvert', 'Invertovat'),
+          this.textureMode(),
+        ),
       ),
       this.preview,
     );
@@ -142,6 +162,42 @@ export class BrushPanel {
     return row;
   }
 
+  /** Vzorek textury: náhled (klik = výběr vzorku) a zrušení textury. */
+  private texturePicker(): HTMLElement {
+    const editor = this.editor;
+    const swatch = h('button', { type: 'button', class: 'pattern-swatch brush-texture-swatch' });
+    const none = h('span', { class: 'muted' });
+    const clear = h('button', { type: 'button', class: 'text-btn', title: 'Bez textury', onClick: () => editor.updateBrushTip({ texture: null }) }, 'Žádná');
+    swatch.addEventListener('click', async () => {
+      const id = await showPatternPicker(editor.brushTip.texture ?? 'builtin:noise');
+      if (id) editor.updateBrushTip({ texture: id });
+    });
+    const sync = () => {
+      const id = editor.brushTip.texture;
+      const p = id ? getPattern(id) : undefined;
+      swatch.style.background = p ? patternCss(p) : '';
+      swatch.title = p ? `Textura: ${p.name}` : 'Vybrat vzorek textury';
+      none.textContent = id ? (p?.name ?? 'chybí vzorek') : 'bez textury';
+      clear.disabled = !id;
+    };
+    this.updaters.push(sync);
+    onPatternsChange(() => this.update());
+    return h('div', { class: 'brush-row' }, h('span', { class: 'brush-label' }, 'Vzorek'), swatch, none, h('span', { class: 'panel-header-spacer' }), clear);
+  }
+
+  private textureMode(): HTMLElement {
+    const editor = this.editor;
+    const select = h(
+      'select',
+      { class: 'opt-select' },
+      h('option', { value: 'multiply' }, 'Násobit (plynule)'),
+      h('option', { value: 'subtract' }, 'Odečíst (zrnitě)'),
+    );
+    select.addEventListener('change', () => editor.updateBrushTip({ textureMode: select.value as TextureMode }));
+    this.updaters.push(() => (select.value = editor.brushTip.textureMode));
+    return h('div', { class: 'brush-row' }, h('span', { class: 'brush-label' }, 'Režim'), select);
+  }
+
   private check(key: BoolKey, label: string): HTMLElement {
     const input = h('input', { type: 'checkbox' });
     input.addEventListener('change', () => this.editor.updateBrushTip({ [key]: input.checked }));
@@ -160,7 +216,10 @@ export class BrushPanel {
       this.preview.width = w;
       this.preview.height = Math.round(64 * (window.devicePixelRatio || 1));
     }
-    drawStrokePreview(this.preview, this.editor.brushTip, this.editor.settings.brushSize, '#e8e8e8');
+    // S barevnou dynamikou náhled ukazuje skutečné barvy popředí a pozadí.
+    const { color, secondaryColor } = this.editor.settings;
+    const tip = this.editor.brushTip;
+    drawStrokePreview(this.preview, tip, brushSize, '#e8e8e8', hasColorDynamics(tip) ? { fg: color, bg: secondaryColor } : undefined);
   }
 
   /** Předvolby: náhled tahu každé předvolby, vlastní jdou smazat křížkem; tlačítko + uloží aktuální nastavení. */

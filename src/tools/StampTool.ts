@@ -188,7 +188,7 @@ export class StampTool implements Tool {
     const flow = this.heals ? 1 : this.flow;
     const dabs =
       flow < 1 || this.pressureSize || this.pressureOpacity || !isPlainTip(tip)
-        ? new DabStroke(canvas.width, canvas.height, { tip, size: brushSize, color: '#fff', flow, pressureSize: this.pressureSize, pressureOpacity: this.pressureOpacity })
+        ? new DabStroke(canvas.width, canvas.height, { tip, size: brushSize, color: '#fff', flow, pressureSize: this.pressureSize, pressureOpacity: this.pressureOpacity, origin: { x: layer.x, y: layer.y } })
         : null;
     const stroke = dabs?.canvas ?? createCanvas(canvas.width, canvas.height);
     const strokeCtx = dabs?.ctx ?? get2d(stroke);

@@ -60,3 +60,39 @@ export function averageColor(
   if (!count || a === 0) return null;
   return { r: Math.round(r / a), g: Math.round(g / a), b: Math.round(b / a), a: Math.round(a / count) };
 }
+
+/** RGB (0..255) → HSB: odstín 0..1, sytost 0..1, jas 0..1. */
+export function rgbToHsb(r: number, g: number, b: number): [number, number, number] {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = ((g - b) / d + 6) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+  }
+  return [h, max > 0 ? d / max : 0, max / 255];
+}
+
+/** HSB (odstín se bere modulo 1, sytost a jas se oříznou na 0..1) → RGB 0..255. */
+export function hsbToRgb(h: number, s: number, v: number): { r: number; g: number; b: number } {
+  const hh = (((h % 1) + 1) % 1) * 6;
+  const ss = Math.max(0, Math.min(1, s));
+  const vv = Math.max(0, Math.min(1, v)) * 255;
+  const i = Math.floor(hh);
+  const f = hh - i;
+  const p = vv * (1 - ss);
+  const q = vv * (1 - ss * f);
+  const t = vv * (1 - ss * (1 - f));
+  const [r, g, b] = [
+    [vv, t, p],
+    [q, vv, p],
+    [p, vv, t],
+    [p, q, vv],
+    [t, p, vv],
+    [vv, p, q],
+  ][i % 6];
+  return { r, g, b };
+}

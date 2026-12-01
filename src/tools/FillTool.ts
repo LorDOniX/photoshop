@@ -8,13 +8,17 @@ import { multiplyMasks, softenEdge } from '../core/paint/fill';
 import { floodSelect } from '../core/selection/floodFill';
 import { maskToCanvas, samplePixels } from '../core/selection/raster';
 import { checkbox, selectField, SliderField } from '../ui/controls';
+import { canvasPattern, getPattern, onPatternsChange } from '../core/patterns';
+import { patternCss, showPatternPicker } from '../ui/patternPicker';
 import { h } from '../ui/dom';
 import { blendModeSelect, opacitySlider } from './optionParts';
 import { eyedropperOf } from './EyedropperTool';
 import type { Tool, ToolOptionsUI, ToolPointer } from './Tool';
 
 export interface FillOptions {
-  source: 'fg' | 'bg';
+  /** Barva popředí / pozadí, nebo vzorek (dlaždice od počátku dokumentu). */
+  source: 'fg' | 'bg' | 'pattern';
+  patternId: string;
   blendMode: BlendMode;
   /** 0..1 */
   opacity: number;
@@ -61,6 +65,7 @@ export class FillTool implements Tool {
   readonly cursor = 'crosshair';
   readonly options: FillOptions = {
     source: 'fg',
+    patternId: 'builtin:checker',
     blendMode: 'source-over',
     opacity: 1,
     tolerance: 32,
@@ -99,6 +104,14 @@ export class FillTool implements Tool {
     if (!target || !target.layer.visible || x < 0 || y < 0 || x >= doc.width || y >= doc.height) return false;
     const { layer } = target;
     const isMask = target.kind === 'mask';
+    if (isMask && o.source === 'pattern') {
+      editor.notice('Do masky vzorkem vyplňovat nejde – přepněte na pixely vrstvy nebo výplň barvou.');
+      return false;
+    }
+    if (o.source === 'pattern' && !getPattern(o.patternId)) {
+      editor.notice('Vybraný vzorek už není k dispozici – vyberte jiný.');
+      return false;
+    }
     const region = floodRegion(editor, target, x, y, o);
     const b = region.bounds();
     if (!b) return false;
@@ -119,7 +132,8 @@ export class FillTool implements Tool {
         const pctx = get2d(piece);
         pctx.drawImage(shape, -b.x, -b.y);
         pctx.globalCompositeOperation = 'source-in';
-        pctx.fillStyle = color;
+        // Vzorek navazuje na počátek dokumentu (dlaždice v celém dokumentu na sebe sedí).
+        pctx.fillStyle = (o.source === 'pattern' && canvasPattern(pctx, o.patternId, -b.x, -b.y)) || color;
         pctx.fillRect(0, 0, b.width, b.height);
         ctx.globalAlpha = o.opacity;
         ctx.globalCompositeOperation = o.blendMode;
@@ -134,7 +148,23 @@ export class FillTool implements Tool {
 
   createOptions(): ToolOptionsUI {
     const o = this.options;
+    const swatch = h('button', { type: 'button', class: 'pattern-swatch' });
+    const paint = () => {
+      const p = getPattern(o.patternId);
+      swatch.style.background = patternCss(p);
+      swatch.title = p ? `Vzorek: ${p.name}` : 'Vzorek';
+      swatch.style.display = o.source === 'pattern' ? '' : 'none';
+    };
+    swatch.addEventListener('click', async () => {
+      const id = await showPatternPicker(o.patternId);
+      if (id) {
+        o.patternId = id;
+        paint();
+      }
+    });
+    paint();
     return {
+      dispose: onPatternsChange(paint),
       element: h(
         'div',
         { class: 'tool-options' },
@@ -143,10 +173,15 @@ export class FillTool implements Tool {
           [
             { value: 'fg', label: 'Popředí' },
             { value: 'bg', label: 'Pozadí' },
+            { value: 'pattern', label: 'Vzorek' },
           ],
           o.source,
-          (v) => (o.source = v as FillOptions['source']),
+          (v) => {
+            o.source = v as FillOptions['source'];
+            paint();
+          },
         ),
+        swatch,
         blendModeSelect(o.blendMode, (v) => (o.blendMode = v)),
         opacitySlider(o.opacity, (v) => (o.opacity = v)),
         new SliderField({ label: 'Tolerance:', value: o.tolerance, min: 0, max: 255, onInput: (v) => (o.tolerance = v) }).element,

@@ -133,7 +133,8 @@ Ctrl+klik na náhled vybere pixely vrstvy. Štětec, guma, plechovka a přechod 
 v menu Vrstva → Rastrová maska. Při úpravě masky štětec černou skrývá a bílou odkrývá, guma kreslí barvou pozadí.
 Na náhledu masky: Shift+klik = vypnout/zapnout, Ctrl+klik = výběr z masky, pravé tlačítko = menu masky.
 Ve vzorníku klik nastaví barvu popředí, Alt+klik barvu pozadí.
-Plechovka a přechod v režimu úprav masky kreslí do masky jasem barvy (stejně jako štětec).
+Plechovka a přechod v režimu úprav masky kreslí do masky jasem barvy (stejně jako štětec). Plechovka umí vyplnit
+i vzorkem (*Výplň: Vzorek*, dlaždice od počátku dokumentu; do masky ne).
 
 **Razítko (S):** Alt+klik nastaví zdroj (může být i v jiném otevřeném dokumentu), tah pak kreslí obraz ze zdroje
 posunutý stejně jako kurzor – křížek ukazuje, odkud se právě bere. *Zarovnané* drží posun i pro další tahy, bez něj
@@ -218,7 +219,10 @@ předvolba odpovídající aktuálnímu nastavení je zvýrazněná. Nad nimi v�
 voleb), úhel, kulatost a rozestup (v násobcích šířky otisku). *Dynamika tvaru*: kolísání velikosti s nejmenším průměrem
 (platí i pro tlak pera), kolísání úhlu, úhel podle směru tahu, kolísání kulatosti. *Rozptyl*: posun otisků kolmo na tah
 (s *Obě osy* i podél), počet otisků v bodě a jeho kolísání. *Přenos*: kolísání krytí (strop krytí otisku jako u tlaku)
-a toku. Dole je náhled tahu, dvojklik na posuvník vrátí výchozí hodnotu, nabídka ≡ panelu má *Výchozí štětec*.
+a toku. *Barevná dynamika* (jen štětec a tužka na pixelech): kolísání mezi barvou popředí a pozadí, odstínu, sytosti
+a jasu, *Čistota* (záporná ubírá sytost, kladná přidává); *Na každý otisk* – jinak se barva změní jen jednou za tah.
+*Textura*: vybraný vzorek prosvítá tahem (tmavá místa ubírají barvu), dlaždice navazují na počátek dokumentu; měřítko,
+hloubka, invertovat a režim *Násobit* (plynule) / *Odečíst* (zrnitě – slabá místa tahu zmizí). Platí i pro razítka. Dole je náhled tahu, dvojklik na posuvník vrátí výchozí hodnotu, nabídka ≡ panelu má *Výchozí štětec*.
 Tužka kreslí otisky na středy pixelů – s tvrdostí 100 % ostře, s nižší měkce. **Úpravy → Definovat štětec…** udělá tvar špičky ze sloučeného obrazu
 ve výběru (bez výběru z celého plátna): tmavé pixely kreslí, bílé a průhledné ne; tvar se ořízne na kresbu, delší strana
 má nejvýš 500 px, uloží se do knihovny v prohlížeči a štětec ho hned použije ve velikosti tvaru.

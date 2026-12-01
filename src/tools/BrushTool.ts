@@ -128,7 +128,18 @@ export class BrushTool implements Tool {
     const tip = { ...this.editor.brushTip };
     const dabs =
       flow < 1 || airbrush || this.pressureSize || this.pressureOpacity || !isPlainTip(tip)
-        ? new DabStroke(canvas.width, canvas.height, { tip, size: brushSize, color: strokeColor, flow, pressureSize: this.pressureSize, pressureOpacity: this.pressureOpacity, pencil })
+        ? new DabStroke(canvas.width, canvas.height, {
+            tip,
+            size: brushSize,
+            color: strokeColor,
+            flow,
+            pressureSize: this.pressureSize,
+            pressureOpacity: this.pressureOpacity,
+            pencil,
+            // Barevná dynamika jen při kreslení barvou do pixelů (ne guma, maska ani automatické mazání).
+            colors: this.mode !== 'eraser' && !isMask && paint === color ? { fg: color, bg: secondaryColor } : undefined,
+            origin: { x: layer.x, y: layer.y },
+          })
         : null;
     const stroke = dabs?.canvas ?? createCanvas(canvas.width, canvas.height);
     const strokeCtx = dabs?.ctx ?? get2d(stroke);

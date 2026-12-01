@@ -1,7 +1,6 @@
 import { createCanvas, get2d } from '../canvas';
 import { parseHex } from '../color';
-import { dabSpacing, getTipShape, seededRandom, softness, tipDabs, type BrushTip, type Dab, type TipShape } from './brushTip';
-import { placeDabs } from './dabs';
+import { getTipShape, softness, type BrushTip, type Dab, type TipShape } from './brushTip';
 
 /*
  * Kreslení otisků špičky do plátna (štětec, guma, tužka a náhledy v panelu Štětec).
@@ -11,13 +10,17 @@ import { placeDabs } from './dabs';
 export interface TipPaint {
   /** Poloměr při měřítku 1 (polovina průměru štětce). */
   radius: number;
+  /** Výchozí barva otisků (jiná barva otisku – barevná dynamika – se dobarví při kreslení). */
   color: string;
+  hardness: number;
   /** Měkká kulatá špička: radiální přechod v jednotkovém kruhu; null = ostrý okraj. */
   gradient: CanvasGradient | null;
   /** Tvar z obrázku obarvený barvou tahu (delší strana = průměr). */
   image: HTMLCanvasElement | null;
   /** Strop krytí tvaru z obrázku: obrys tvaru vybarvený šedou podle úrovně (vzniká až při potřebě). */
   capImages: Map<number, HTMLCanvasElement>;
+  /** Pomocné plátno pro přebarvení tvaru z obrázku (vzniká až při potřebě). */
+  scratch: HTMLCanvasElement | null;
 }
 
 /** Krok přechodu měkké špičky (počet zastávek mezi tvrdostí a okrajem). */
@@ -30,16 +33,35 @@ const SOFT_STOPS = 12;
 export function createTipPaint(ctx: CanvasRenderingContext2D, tip: BrushTip, size: number, color: string): TipPaint {
   const radius = Math.max(0.5, size / 2);
   const shape = tip.shape ? getTipShape(tip.shape) : undefined;
-  if (shape) return { radius, color, gradient: null, image: tipImage(shape, size, color), capImages: new Map() };
-  if (tip.hardness >= 1) return { radius, color, gradient: null, image: null, capImages: new Map() };
+  const base = { radius, color, hardness: tip.hardness, capImages: new Map<number, HTMLCanvasElement>(), scratch: null };
+  if (shape) return { ...base, gradient: null, image: tipImage(shape, size, color) };
+  if (tip.hardness >= 1) return { ...base, gradient: null, image: null };
+  return { ...base, gradient: softGradient(ctx, tip.hardness, color), image: null };
+}
+
+/** Měkká kulatá špička: radiální přechod v jednotkovém kruhu (plné krytí do tvrdosti, pak hladký pokles). */
+function softGradient(ctx: CanvasRenderingContext2D, hardness: number, color: string): CanvasGradient {
   const { r, g, b } = parseHex(color);
   const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
   gradient.addColorStop(0, `rgba(${r},${g},${b},1)`);
   for (let i = 0; i <= SOFT_STOPS; i++) {
-    const t = tip.hardness + ((1 - tip.hardness) * i) / SOFT_STOPS;
-    gradient.addColorStop(t, `rgba(${r},${g},${b},${softness(t, tip.hardness).toFixed(4)})`);
+    const t = hardness + ((1 - hardness) * i) / SOFT_STOPS;
+    gradient.addColorStop(t, `rgba(${r},${g},${b},${softness(t, hardness).toFixed(4)})`);
   }
-  return { radius, color, gradient, image: null, capImages: new Map() };
+  return gradient;
+}
+
+/** Tvar z obrázku v jiné barvě (pomocné plátno – platí jen do dalšího přebarvení). */
+function tinted(paint: TipPaint, color: string): HTMLCanvasElement {
+  const image = paint.image!;
+  if (!paint.scratch) paint.scratch = createCanvas(image.width, image.height);
+  const ctx = get2d(paint.scratch);
+  ctx.globalCompositeOperation = 'copy';
+  ctx.drawImage(image, 0, 0);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, image.width, image.height);
+  return paint.scratch;
 }
 
 /** Tvar obarvený barvou, delší strana zmenšená / zvětšená na průměr (nejméně 1 px). */
@@ -63,8 +85,9 @@ export function tipImage(shape: TipShape, size: number, color: string): HTMLCanv
   return out;
 }
 
-/** Jeden otisk s krytím `alpha` (tok × kolísání toku). */
-export function drawTipDab(ctx: CanvasRenderingContext2D, dab: Dab, paint: TipPaint, alpha: number): void {
+/** Jeden otisk s krytím `alpha` (tok × kolísání toku), volitelně v jiné barvě než výchozí. */
+export function drawTipDab(ctx: CanvasRenderingContext2D, dab: Dab, paint: TipPaint, alpha: number, color = paint.color): void {
+  const recolor = color !== paint.color;
   const r = Math.max(0.5, paint.radius * dab.scale);
   ctx.save();
   ctx.globalAlpha = alpha * dab.flow;
@@ -73,17 +96,17 @@ export function drawTipDab(ctx: CanvasRenderingContext2D, dab: Dab, paint: TipPa
     ctx.translate(dab.x, dab.y);
     ctx.rotate(dab.rotation);
     ctx.scale(k, k * dab.roundness);
-    ctx.drawImage(paint.image, -paint.image.width / 2, -paint.image.height / 2);
+    ctx.drawImage(recolor ? tinted(paint, color) : paint.image, -paint.image.width / 2, -paint.image.height / 2);
   } else if (paint.gradient) {
     ctx.translate(dab.x, dab.y);
     ctx.rotate(dab.rotation);
     ctx.scale(r, r * dab.roundness);
-    ctx.fillStyle = paint.gradient;
+    ctx.fillStyle = recolor ? softGradient(ctx, paint.hardness, color) : paint.gradient;
     ctx.beginPath();
     ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    ctx.fillStyle = paint.color;
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.ellipse(dab.x, dab.y, r, r * dab.roundness, dab.rotation, 0, Math.PI * 2);
     ctx.fill();
@@ -145,35 +168,4 @@ export function drawTipThumb(canvas: HTMLCanvasElement, tip: BrushTip, color = '
   const size = Math.min(canvas.width, canvas.height) * 0.86;
   const paint = createTipPaint(ctx, tip, size, color);
   drawTipDab(ctx, { x: canvas.width / 2, y: canvas.height / 2, scale: 1, rotation: (-tip.angle * Math.PI) / 180, roundness: tip.roundness, flow: 1, opacity: 1 }, paint, 1);
-}
-
-/**
- * Náhled tahu v panelu Štětec: esovitá křivka přes celé plátno se stejnými otisky jako skutečný tah
- * (generátor se stálým semínkem, takže se náhled při překreslení nemění). Strop krytí se tu jen násobí.
- */
-export function drawStrokePreview(canvas: HTMLCanvasElement, tip: BrushTip, brushSize: number, color = '#000'): void {
-  const ctx = get2d(canvas);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const w = canvas.width;
-  const h = canvas.height;
-  const size = Math.max(2, Math.min(brushSize, h * 0.45));
-  const paint = createTipPaint(ctx, tip, size, color);
-  const random = seededRandom(12345);
-  const margin = size / 2 + 4;
-  const amp = Math.max(0, h / 2 - margin);
-  const points = 48;
-  let prev = { x: margin, y: h / 2, pressure: 1 };
-  let next = 0;
-  const spacing = dabSpacing(size, tip);
-  for (let i = 1; i <= points; i++) {
-    const t = i / points;
-    const p = { x: margin + (w - margin * 2) * t, y: h / 2 - Math.sin(t * Math.PI * 2) * amp * 0.8, pressure: 1 };
-    const dir = Math.atan2(p.y - prev.y, p.x - prev.x);
-    const placed = placeDabs(prev, p, spacing, next);
-    next = placed.next;
-    for (const d of placed.dabs) {
-      for (const dab of tipDabs(d, dir, size, tip, { pressureSize: false, pressureOpacity: false }, random)) drawTipDab(ctx, dab, paint, dab.opacity);
-    }
-    prev = p;
-  }
 }
