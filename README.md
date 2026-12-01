@@ -1,6 +1,6 @@
 # PhotoshopTS
 
-Jednoduchý webový editor obrázků (TypeScript + Vite). Návrh a plán: [../navrh.md](../navrh.md).
+Jednoduchý webový editor obrázků (TypeScript + Vite). Návrh a hotové fáze: [docs/navrh.md](docs/navrh.md), plán zbývajících fází: [docs/plan.md](docs/plan.md).
 
 ## Spuštění
 

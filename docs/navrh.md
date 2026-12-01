@@ -734,11 +734,4 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
 
 ## Plán dalších verzí
 
-### Další
-- Rychlý výběr ve workeru (každý bod tahu je malá výplň – zatím stačí hlavní vlákno); úpravy obrazu po pruzích.
-- Obrys (kontura) úkosu, záře a saténu; styly skupin.
-- Svislý text; více stylů v jedné textové vrstvě (styl části textu), kapitálky, horní / dolní index.
-- Retušování ve workeru; tvar špičky i u rozostření / ztmavení… (zatím vlastní kulatá s tvrdostí), tlak u gumy pozadí
-  a nahrazení barvy; duální štětec, textura pro každý otisk; předvolby nástrojů (i s režimem, krytím a tokem).
-- Řezy podle vrstev (řez z obsahu vrstvy, který se posouvá s ní), zamknutí řezů; perspektivní oříznutí.
-- Výkon dál: předskládání i uvnitř skupin s krytím / režimem / maskou (izolovaná skupina), případně WebGL.
+Úplný soupis toho, co chybí, rozdělený do fází 0.36–0.60, je v [plan.md](./plan.md) – další fáze vycházejí z něj.
