@@ -34,7 +34,7 @@ mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic ned
 | Nahrazení barvy (ve skupině se štětcem) / nabrat barvu | B / Alt + klik |
 | Zesvětlení, Ztmavení, Houba (Rozostření, Zostření, Rozmazání jsou ve skupině bez zkratky) | O |
 | Přechod: úhel po 45° / zrušit tažení | Shift / Esc |
-| Text: nový / upravit / potvrdit / zrušit | T + klik do plátna / klik na text, Enter na aktivní textové vrstvě / `Ctrl+Enter` nebo klik mimo / Esc |
+| Text: bodový / odstavcový / upravit / potvrdit / zrušit | T + klik do plátna / T + tažení rámečku / klik na text, Enter na aktivní textové vrstvě / `Ctrl+Enter` nebo klik mimo / Esc |
 | Obdélníkový/eliptický výběr / Laso / Kouzelná hůlka, Rychlý výběr | M / L / W (skupinu rozbalí pravé tlačítko na ikoně) |
 | Oříznutí (Enter = oříznout, Esc = zrušit) | C |
 | Řez, Výběr řezu (ve skupině s Oříznutím) / smazat vybraný řez / posun po pixelech | C / Delete / šipky (Shift = 10 px) |
@@ -180,9 +180,16 @@ obdélník se stejným poměrem stran bez průhledných rohů – jeden krok his
 Obraz → Transformovat → Libovolně… (po / proti směru hodinových ručiček, volitelně s ořezem; bez ořezu se plátno zvětší).
 Body vzorkovače i pravítko patří dokumentu a do historie se nezapisují.
 
-**Text:** klik nástrojem Text (T) založí textovou vrstvu a píše se přímo na plátně (víc řádků přes Enter).
+**Text:** klik nástrojem Text (T) založí bodový text a píše se přímo na plátně (víc řádků přes Enter). Tažení
+nástrojem vytvoří **odstavcový text** v rámečku – text se zalamuje do jeho šířky, řádky, které se nevejdou na výšku,
+se skryjí (v rohu rámečku se ukáže ⊞); rámeček jde během psaní měnit úchyty na pravé a spodní hraně a v rohu.
+Kurzor jde umístit klikem, výběr tažením myší nebo se Shiftem, dvojklik vybere slovo.
 Písmo, řez, velikost, barva, řádkování a zarovnání jsou v liště voleb – během psaní se mění naživo, bez psaní mění
-aktivní textovou vrstvu. Textová vrstva zůstává upravitelná i po přesunu, změně velikosti obrazu a uložení projektu;
+aktivní textovou vrstvu. **Panel Text** (Okno → Znak / Odstavec, ikony Tt a ¶ v doku, tlačítko v liště voleb) přidává
+*prostrkání* (tisíciny velikosti písma), *verzálky*, *podtržení* a *přeškrtnutí*, zarovnání *do bloku* (u odstavcového
+textu – poslední řádek odstavce vlevo), *odsazení* zleva, zprava a prvního řádku, *mezeru před* a *za* odstavcem
+(odstavce = řádky oddělené Enter), rozměry rámečku a převod bodového textu na odstavcový a zpět. Nastavení platí pro
+celou textovou vrstvu a převádí se i do PSD (odstavcový text jako rámečkový text Photoshopu). Textová vrstva zůstává upravitelná i po přesunu, změně velikosti obrazu a uložení projektu;
 štětec, výplň, transformace apod. ji nejdřív zrastrují (samostatný krok historie, jde vrátit). Vrstva → Rastrovat ji převede ručně.
 
 **Skupiny:** Ctrl+G vloží aktivní vrstvu do nové skupiny, ikona složky v patičce panelu založí prázdnou skupinu.

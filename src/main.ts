@@ -39,6 +39,7 @@ import { QuickSelectTool } from './tools/selection/QuickSelectTool';
 import { CanvasView } from './ui/CanvasView';
 import { Dock, TabbedPanel } from './ui/Dock';
 import { BrushPanel } from './ui/BrushPanel';
+import { TextPanel } from './ui/TextPanel';
 import { InfoPanel } from './ui/InfoPanel';
 import { NavigatorPanel } from './ui/NavigatorPanel';
 import { DocumentTabs, StatusBar } from './ui/DocumentTabs';
@@ -71,6 +72,7 @@ if (import.meta.env.DEV) Object.assign(window, { editor, idle });
 editor.on('notice', (message) => showToast(message));
 
 // ---- nástroje ----
+const textTool = new TextTool(editor);
 const sliceSelectTool = new SliceSelectTool(editor);
 editor.tools.register(
   new MoveTool(editor),
@@ -104,7 +106,7 @@ editor.tools.register(
   new RedEyeTool(editor),
   new ColorSamplerTool(editor),
   new RulerTool(editor),
-  new TextTool(editor),
+  textTool,
   new HandTool(editor),
   new CropTool(editor),
   new SliceTool(editor, sliceSelectTool),
@@ -219,11 +221,13 @@ const historyGroup = new TabbedPanel(editor.actions, [
   { id: 'navigator', title: 'Navigátor', element: navigatorPanel.element, onShow: () => navigatorPanel.update(true) },
 ]);
 const brushPanel = new BrushPanel(editor);
+const textPanel = new TextPanel(editor, textTool);
 const layersGroup = new TabbedPanel(editor.actions, [
   { id: 'layers', title: 'Vrstvy', element: new LayersPanel(editor, { row: menus.layerContext, mask: menus.maskContext }).element, menu: menus.panels.layers },
   { id: 'channels', title: 'Kanály', element: createChannelsPanel(), menu: menus.panels.channels },
   { id: 'paths', title: 'Cesty', element: createPathsPanel(), menu: menus.panels.paths },
   { id: 'brush', title: 'Štětec', element: brushPanel.element, menu: menus.panels.brush, onShow: () => brushPanel.update() },
+  { id: 'text', title: 'Text', element: textPanel.element, onShow: () => textPanel.update() },
 ]);
 dock = new Dock(
   [
@@ -234,8 +238,8 @@ dock = new Dock(
     ],
     [{ icon: Paintbrush, title: 'Štětec', panel: 'brush' }],
     [
-      { icon: 'Tt', title: 'Znak' },
-      { icon: Pilcrow, title: 'Odstavec' },
+      { icon: 'Tt', title: 'Znak', panel: 'text' },
+      { icon: Pilcrow, title: 'Odstavec', panel: 'text' },
     ],
     [
       { icon: 'CSS', title: 'CSS' },

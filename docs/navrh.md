@@ -705,12 +705,39 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   čistota, maska bez barevné dynamiky, textura šachovnice podle dokumentu (i na posunuté vrstvě), hloubka 0, razítko
   s texturou, plechovka se vzorkem a odmítnutí v masce, výběr textury v panelu; regrese 0.31–0.33.
 
+## Verze 0.35 – Panely Znak a Odstavec, odstavcový text (hotovo)
+
+- core/text.ts: `TextData` má nová nepovinná pole (starší projekty a PSD je nemusí mít, `textProps` doplní výchozí) –
+  `tracking` (‰ velikosti), `caps`, `underline`, `strikethrough`, `indentLeft / Right / First`, `spaceBefore / After`,
+  `box` (rámeček odstavcového textu); zarovnání `justify`. Nové rozložení `layoutText`: odstavce podle Enter,
+  u rámečku hladové zalamování po slovech (`wrapParagraph`, dlouhé slovo po znacích, mezery na konci řádku se
+  nepočítají), odsazení, mezery mezi odstavci, zarovnání zapečené do řádků, do bloku = mezera navíc za každou mezerou
+  (kromě posledního řádku odstavce), řádky mimo výšku rámečku skryté (`overflow`). Řádky nesou polohy hranic znaků
+  → `caretPosition` a `indexAtPoint`. Verzálky po znacích (`displayText` – indexy zůstanou). Prostrkání přes
+  `ctx.letterSpacing`, podtržení / přeškrtnutí jako obdélníky; odstavcový text drží levý horní roh rámečku.
+- TextTool: tažení = odstavcový text (kratší než 8 px = bodový), úchyty rámečku (pravá a spodní hrana, roh; i nad
+  textovým polem), značka přetečení. Textové pole jen přijímá vstup (neviditelný kurzor i výběr); kurzor (bliká)
+  a výběr se kreslí podle rozložení editoru, klik / tažení / Shift / dvojklik nastavují výběr přes `indexAtPoint`.
+  Posluchači `onChange` (lišta voleb, panel) místo jednoho callbacku; `applyOption` a `toggleBox` (převod bodový ↔
+  odstavcový) veřejné. V liště voleb čtvrté zarovnání (do bloku) a tlačítko panelu.
+- ui/TextPanel.ts: záložka Text ve spodní skupině doku (Okno → Znak / Odstavec, ikony Tt a ¶) – písmo, řez, barva,
+  velikost, řádkování, prostrkání, verzálky / podtržení / přeškrtnutí; zarovnání, odsazení, mezery, převod a rozměry
+  rámečku. Stejné chování jako lišta voleb (během psaní naživo, jinak krok historie aktivní vrstvy, jinak výchozí písmo).
+  Záložky panelů se při nedostatku místa zúží.
+- PSD: tracking, underline, strikethrough, fontCaps, justification (`justify-left`), startIndent / endIndent /
+  firstLineIndent, spaceBefore / spaceAfter, rámečkový text (`shapeType: 'box'`, `boxBounds`, počátek = levý horní roh);
+  kapitálky se ohlásí (zobrazí se jako verzálky).
+- Testy: zalomení (slova, dlouhé slovo, mezery na konci), rámeček a přetečení, odsazení a mezery, do bloku, verzálky,
+  kurzor na hranici zalomení a index z bodu, poloha odstavcového textu, PSD tam a zpět. E2e: bodový text, odstavcový
+  tažením, klik do textu a psaní na místě kurzoru, úchyt rámečku (přeskládání), výběr tažením, panel z ikony v doku
+  (prostrkání, do bloku, odsazení, podtržení, zpět), verzálky, převod bodový ↔ odstavcový, PSD a projekt tam a zpět.
+
 ## Plán dalších verzí
 
 ### Další
 - Rychlý výběr ve workeru (každý bod tahu je malá výplň – zatím stačí hlavní vlákno); úpravy obrazu po pruzích.
 - Obrys (kontura) úkosu, záře a saténu; styly skupin.
-- Svislý text, styly odstavce.
+- Svislý text; více stylů v jedné textové vrstvě (styl části textu), kapitálky, horní / dolní index.
 - Retušování ve workeru; tvar špičky i u rozostření / ztmavení… (zatím vlastní kulatá s tvrdostí), tlak u gumy pozadí
   a nahrazení barvy; duální štětec, textura pro každý otisk; předvolby nástrojů (i s režimem, krytím a tokem).
 - Řezy podle vrstev (řez z obsahu vrstvy, který se posouvá s ní), zamknutí řezů; perspektivní oříznutí.

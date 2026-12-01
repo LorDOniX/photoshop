@@ -905,6 +905,8 @@ export function registerActions(editor: Editor, app: AppContext): void {
   editor.actions.register({ id: 'window.info', label: 'Info', run: () => app.showPanel('info') });
   editor.actions.register({ id: 'window.navigator', label: 'Navigátor', run: () => app.showPanel('navigator') });
   editor.actions.register({ id: 'window.brush', label: 'Štětec', shortcuts: ['F5'], run: () => app.showPanel('brush') });
+  editor.actions.register({ id: 'window.character', label: 'Znak', run: () => app.showPanel('text') });
+  editor.actions.register({ id: 'window.paragraph', label: 'Odstavec', run: () => app.showPanel('text') });
   for (const [id, label] of panels) editor.actions.register({ id: `window.${id}`, label, run: () => app.showPanel(id) });
 }
 

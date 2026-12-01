@@ -683,8 +683,14 @@ button {
   background: var(--bg);
 }
 .panel-tab {
+  /* Záložky se při nedostatku místa zúží (nabídka ≡ musí zůstat vidět). */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   height: 24px;
-  padding: 0 9px;
+  padding: 0 7px;
   color: var(--muted);
   background: none;
   border: none;
@@ -698,6 +704,7 @@ button {
   flex: 1;
 }
 .panel-menu {
+  flex: none;
   align-self: center;
   min-width: 18px;
   height: 18px;
@@ -1017,6 +1024,7 @@ button {
 }
 
 /* ---- nástroj Text: průhledné textové pole nad vykresleným textem ---- */
+/* Textové pole jen přijímá vstup – kurzor a výběr kreslí nástroj Text podle rozložení editoru. */
 .text-editor {
   position: fixed;
   z-index: 20;
@@ -1024,15 +1032,18 @@ button {
   margin: 0;
   overflow: hidden;
   color: transparent;
+  caret-color: transparent;
   white-space: pre;
+  overflow-wrap: break-word;
   background: transparent;
   border: none;
   outline: none;
   resize: none;
+  cursor: text;
 }
 .text-editor::selection {
   color: transparent;
-  background: rgba(58, 142, 230, 0.45);
+  background: transparent;
 }
 .color-input {
   width: 30px;
@@ -1657,4 +1668,29 @@ input.brush-value {
 }
 .brush-texture-swatch {
   flex: none;
+}
+
+/* ---- panel Text (znak a odstavec) ---- */
+.text-panel {
+  overflow-y: auto;
+  padding: 2px 6px 6px;
+}
+.text-panel .note {
+  margin: 4px 0 0;
+}
+.text-panel-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+}
+.text-panel-row .opt-select {
+  flex: 1;
+  min-width: 0;
+}
+.text-panel-number .slider-field {
+  margin-left: auto;
+}
+.text-panel .slider-input {
+  width: 64px;
 }

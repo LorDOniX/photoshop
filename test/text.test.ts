@@ -11,9 +11,14 @@ import { LayerStateCommand } from '../src/core/commands/stateCommands';
 import { History } from '../src/core/History';
 import { captureLayer, ImageDocument } from '../src/core/ImageDocument';
 import { Layer } from '../src/core/Layer';
+import { textFromPsd, textToPsd } from '../src/io/psd';
 import {
   anchoredPosition,
   autoLayerName,
+  caretPosition,
+  displayText,
+  indexAtPoint,
+  wrapParagraph,
   DEFAULT_TEXT,
   layoutText,
   lineStart,
@@ -47,11 +52,16 @@ describe('rozložení textu', () => {
   });
 
   it('začátek řádku podle zarovnání', () => {
-    const l = layoutText(data({ content: 'ab\nabcd' }), measure);
-    expect(lineStart(l, 0, 'left')).toBe(l.padX);
-    expect(lineStart(l, 0, 'center')).toBe(l.padX + 10);
-    expect(lineStart(l, 0, 'right')).toBe(l.padX + 20);
-    expect(lineStart(l, 1, 'right')).toBe(l.padX);
+    const at = (align: TextData['align'], i: number) => {
+      const l = layoutText(data({ content: 'ab\nabcd', align }), measure);
+      return lineStart(l, i) - l.padX;
+    };
+    expect(at('left', 0)).toBe(0);
+    expect(at('center', 0)).toBe(10);
+    expect(at('right', 0)).toBe(20);
+    expect(at('right', 1)).toBe(0);
+    // Bodový text do bloku = vlevo.
+    expect(at('justify', 0)).toBe(0);
   });
 });
 
@@ -107,5 +117,123 @@ describe('textová vrstva', () => {
     setTextData(layer.canvas, data({ content: 'X' }));
     const copy = layer.duplicate() as Layer;
     expect(copy.text?.content).toBe('X');
+  });
+});
+
+describe('odstavce a odstavcový text', () => {
+  it('zalomení do šířky po slovech, dlouhé slovo po znacích', () => {
+    // 10 px na znak, šířka 50 = 5 znaků.
+    const w = (s: string) => wrapParagraph(s, measure, () => 50);
+    expect(w('ab cd ef')).toEqual([6, 2]);
+    expect(w('abcdefghij')).toEqual([5, 5]);
+    expect(w('ab abcdefg')).toEqual([3, 5, 2]);
+    expect(w('')).toEqual([0]);
+    // Mezery na konci řádku se do šířky nepočítají.
+    expect(w('abcde   fg')).toEqual([8, 2]);
+  });
+
+  it('rámeček: řádky, šířka, přetečení', () => {
+    const d = data({ content: 'aa bb cc dd', box: { width: 50, height: 50 }, lineHeight: 1 });
+    const l = layoutText(d, measure);
+    expect(l.lines).toEqual(['aa bb ', 'cc dd']);
+    expect(l.contentWidth).toBe(50);
+    expect(l.height).toBe(50 + 2 * padY(d));
+    expect(l.overflow).toBe(false);
+    const small = layoutText({ ...d, box: { width: 50, height: 30 } }, measure);
+    expect(small.overflow).toBe(true);
+    expect(small.rows.map((r) => r.visible)).toEqual([true, false]);
+  });
+
+  it('odsazení a mezery mezi odstavci', () => {
+    const d = data({ content: 'ab\ncd', indentLeft: 5, indentFirst: 10, indentRight: 3, spaceBefore: 4, spaceAfter: 6, lineHeight: 1 });
+    const l = layoutText(d, measure);
+    expect(l.rows.map((r) => [r.x, r.y])).toEqual([
+      [15, 0],
+      [15, 30],
+    ]);
+    expect(l.contentWidth).toBe(15 + 20 + 3);
+    expect(l.height).toBe(20 + 10 + 20 + 2 * padY(d));
+    // V rámečku má první řádek odstavce odsazení, další ne.
+    const box = layoutText(data({ content: 'aa bb cc', box: { width: 60, height: 100 }, indentFirst: 20 }), measure);
+    expect(box.rows.map((r) => [r.text, r.x])).toEqual([
+      ['aa ', 20],
+      ['bb cc', 0],
+    ]);
+  });
+
+  it('zarovnání do bloku roztáhne řádky kromě posledního', () => {
+    const l = layoutText(data({ content: 'a b cc dd', box: { width: 60, height: 100 }, align: 'justify' }), measure);
+    expect(l.lines).toEqual(['a b cc ', 'dd']);
+    const [first, last] = l.rows;
+    // 'a b cc' = 60 px → bez volného místa; druhý řádek je poslední → vlevo.
+    expect(first.gap).toBe(0);
+    expect(last.gap).toBe(0);
+    const wide = layoutText(data({ content: 'a b cc dd', box: { width: 80, height: 100 }, align: 'justify' }), measure);
+    expect(wide.lines).toEqual(['a b cc ', 'dd']);
+    expect(wide.rows[0].gap).toBe(10);
+    expect(wide.rows[0].width).toBe(80);
+    expect(wide.rows[0].positions[6]).toBe(80);
+  });
+
+  it('verzálky po znacích (indexy zůstanou)', () => {
+    expect(displayText(data({ content: 'Žluťoučký ß', caps: true }))).toBe('ŽLUŤOUČKÝ ß');
+    expect(displayText(data({ content: 'abc' }))).toBe('abc');
+  });
+
+  it('kurzor a index z bodu', () => {
+    const d = data({ content: 'aa bb\ncc', box: { width: 30, height: 200 }, lineHeight: 1 });
+    const l = layoutText(d, measure);
+    expect(l.lines).toEqual(['aa ', 'bb', 'cc']);
+    // Na hranici zalomení patří kurzor na začátek dalšího řádku.
+    expect(caretPosition(l, 3)).toEqual({ x: l.padX, y: l.padY + 20, row: 1 });
+    expect(caretPosition(l, 5)).toEqual({ x: l.padX + 20, y: l.padY + 20, row: 1 });
+    expect(caretPosition(l, 6).row).toBe(2);
+    expect(indexAtPoint(l, l.padX + 14, l.padY + 25)).toBe(4);
+    expect(indexAtPoint(l, l.padX + 99, l.padY + 5)).toBe(2);
+    expect(indexAtPoint(l, l.padX + 99, l.padY + 45)).toBe(8);
+  });
+
+  it('odstavcový text drží levý horní roh rámečku', () => {
+    const d = data({ box: { width: 100, height: 50 } });
+    expect(positionForClick(200, 100, d, 0)).toEqual({ x: 200 - padX(d), y: 100 - padY(d) });
+    const old = { x: 50, y: 60, width: 130, data: d };
+    expect(anchoredPosition(old, { width: 200, data: { ...d, size: 40, align: 'right' } })).toEqual({
+      x: 50 + padX(d) - padX({ ...d, size: 40 }),
+      y: 60 + padY(d) - padY({ ...d, size: 40 }),
+    });
+  });
+});
+
+describe('text v PSD', () => {
+  it('znak, odstavec a rámeček tam a zpět', () => {
+    const d = data({
+      content: 'Ahoj světe',
+      tracking: 50,
+      caps: true,
+      underline: true,
+      strikethrough: true,
+      align: 'justify',
+      indentLeft: 4,
+      indentRight: 6,
+      indentFirst: 12,
+      spaceBefore: 3,
+      spaceAfter: 7,
+      box: { width: 300, height: 120 },
+    });
+    const psd = textToPsd(d, { x: 40, y: 50 });
+    expect(psd.shapeType).toBe('box');
+    expect(psd.boxBounds).toEqual([0, 0, 300, 120]);
+    expect(psd.paragraphStyle?.justification).toBe('justify-left');
+    const notes: string[] = [];
+    const back = textFromPsd(psd, (n) => notes.push(n))!;
+    expect(notes).toEqual([]);
+    const { origin, ...rest } = back;
+    expect(origin).toEqual({ x: 40, y: 50 });
+    expect(rest).toEqual(d);
+    // Bodový text bez nových voleb – žádná pole navíc.
+    const plain = textFromPsd(textToPsd(data({ content: 'x' }), { x: 0, y: 0 }), () => {})!;
+    expect(Object.entries(plain).filter(([, v]) => v !== undefined).map(([k]) => k).sort()).toEqual(
+      ['align', 'color', 'content', 'family', 'lineHeight', 'origin', 'size', 'style'],
+    );
   });
 });

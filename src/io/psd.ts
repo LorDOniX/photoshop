@@ -24,7 +24,7 @@ import { effectBlend, hasActiveEffects, overlayGradient, type BevelEffect, type 
 import { getPattern, registerPattern } from '../core/patterns';
 import type { BevelStyle } from '../core/paint/bevel';
 import { twoColorGradient, type GradientDef } from '../core/paint/gradient';
-import { setTextData, textOrigin, type FontStyle, type TextAlign, type TextData } from '../core/text';
+import { setTextData, textOrigin, textProps, type FontStyle, type TextAlign, type TextData } from '../core/text';
 import { createCanvas, get2d } from '../core/canvas';
 import { buildTree, type TreeNode } from '../core/groups';
 import { ImageDocument } from '../core/ImageDocument';
@@ -427,9 +427,13 @@ export function fontToPsd(family: string, style: FontStyle): string {
   return variant ? `${name}-${variant}` : name;
 }
 
-/** Upravitelný text editoru → textová data PSD (Photoshop text zobrazí z přiložených pixelů a vykreslí při úpravě). */
+/**
+ * Upravitelný text editoru → textová data PSD (Photoshop text zobrazí z přiložených pixelů a vykreslí při úpravě).
+ * `origin` = začátek účaří prvního řádku, u odstavcového textu levý horní roh rámečku.
+ */
 export function textToPsd(d: TextData, origin: { x: number; y: number }): LayerTextData {
-  return {
+  const t = textProps(d);
+  const out: LayerTextData = {
     text: d.content,
     transform: [1, 0, 0, 1, origin.x, origin.y],
     antiAlias: 'smooth',
@@ -439,9 +443,25 @@ export function textToPsd(d: TextData, origin: { x: number; y: number }): LayerT
       fillColor: colorToPsd(d.color),
       autoLeading: d.lineHeight === 1.2,
       leading: Math.round(d.size * d.lineHeight * 100) / 100,
+      tracking: t.tracking,
+      underline: t.underline,
+      strikethrough: t.strikethrough,
+      fontCaps: t.caps ? 2 : 0,
     },
-    paragraphStyle: { justification: d.align },
+    paragraphStyle: {
+      justification: d.align === 'justify' ? 'justify-left' : d.align,
+      startIndent: t.indentLeft,
+      endIndent: t.indentRight,
+      firstLineIndent: t.indentFirst,
+      spaceBefore: t.spaceBefore,
+      spaceAfter: t.spaceAfter,
+    },
   };
+  if (d.box) {
+    out.shapeType = 'box';
+    out.boxBounds = [0, 0, d.box.width, d.box.height];
+  }
+  return out;
 }
 
 /**
@@ -460,11 +480,26 @@ export function textFromPsd(t: LayerTextData, note: (text: string) => void): Tex
   const bold = font.bold || !!style.fauxBold;
   const italic = font.italic || !!style.fauxItalic;
   const size = Math.max(1, Math.round((style.fontSize ?? 12) * scale * 10) / 10);
-  const j = t.paragraphStyle?.justification;
-  const align: TextAlign = j === 'center' || j === 'right' ? j : 'left';
+  const ps = t.paragraphStyle ?? {};
+  const j = ps.justification;
+  const align: TextAlign = j === 'center' || j === 'right' ? j : j?.startsWith('justify') ? 'justify' : 'left';
   if ((t.styleRuns?.length ?? 0) > 1) note('text s více styly – použije se první');
-  if (t.shapeType === 'box') note('odstavcový text bez zalamování do rámečku');
+  if ((t.paragraphStyleRuns?.length ?? 0) > 1) note('odstavce s různým formátováním – použije se první');
+  if (style.fontCaps === 1) note('kapitálky – zobrazí se jako verzálky');
+  const px = (v: number | undefined) => (v ? Math.round(v * scale * 10) / 10 : undefined);
+  const b = t.shapeType === 'box' ? t.boxBounds : undefined;
+  const box = b && b.length >= 4 ? { width: Math.max(1, Math.round((b[2] - b[0]) * scale)), height: Math.max(1, Math.round((b[3] - b[1]) * scale)) } : undefined;
   return {
+    tracking: style.tracking || undefined,
+    caps: style.fontCaps ? true : undefined,
+    underline: style.underline || undefined,
+    strikethrough: style.strikethrough || undefined,
+    indentLeft: px(ps.startIndent),
+    indentRight: px(ps.endIndent),
+    indentFirst: px(ps.firstLineIndent),
+    spaceBefore: px(ps.spaceBefore),
+    spaceAfter: px(ps.spaceAfter),
+    box,
     content: t.text.replace(/\r\n?/g, '\n'),
     family: font.family,
     style: (bold && italic ? 'bold italic' : bold ? 'bold' : italic ? 'italic' : 'normal') as FontStyle,
@@ -472,7 +507,8 @@ export function textFromPsd(t: LayerTextData, note: (text: string) => void): Tex
     color: colorFromPsd(style.fillColor),
     align,
     lineHeight: style.autoLeading === false && style.leading ? Math.round((style.leading / (style.fontSize ?? 12)) * 100) / 100 : 1.2,
-    origin: { x: m[4], y: m[5] },
+    // Odstavcový text: levý horní roh rámečku.
+    origin: box && b ? { x: m[4] + b[0] * scale, y: m[5] + b[1] * scale } : { x: m[4], y: m[5] },
   };
 }
 
