@@ -613,12 +613,30 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   (odchylka nejvýš 1); dokument 4000 × 3000 s 21 vrstvami ve skupině: střed = 1 vrstva, posun malé vrstvy přeskládá
   325 × 200 px a krytí 300 × 200 px místo celé skupiny přes celých 12 Mpx.
 
+## Verze 0.31 – Tok, airbrush, tlak pera, vyhlazení tahu, náhled zdroje razítka (hotovo)
+
+- CanvasView: tlak z `PointerEvent.pressure` jen u pera (`pointerType === 'pen'`), myš a dotyk mají 1.
+- paint/dabs.ts: `placeDabs` rozmístí otisky se stálým rozestupem přes více úseků (zbytek přechází do dalšího úseku, tlak
+  se interpoluje), `smoothTowards` posune bod k cíli o (1 − vyhlazení · 0,9).
+- BrushTool: s tokem pod 100 %, airbrushem nebo tlakem kreslí otisky (kruh, rozestup 10 % průměru) do vrstvy tahu s
+  krytím = tok, takže se přejetím sčítají až do krytí štětce (to se uplatní při skládání tahu jako dřív). Airbrush přidává
+  otisk v místě kurzoru každých 50 ms. Tlak → velikost zmenší poloměr otisku; tlak → krytí kreslí do zvláštního plátna
+  stropu šedou = tlak (`lighten`, tedy maximum) a alfa tahu se jím ve výřezu vynásobí – přejetí stejného místa krytí
+  nezvýší. Bez těchto voleb zůstává původní kreslení čarou (i Tužka, která tok ani airbrush nemá).
+- Vyhlazení: kreslený bod se táhne za kurzorem, po puštění tah dojede do posledního bodu.
+- StampTool: *Náhled zdroje* (výchozí zapnuto) – v kruhu štětce se vykreslí zvětšený výřez zdroje se stejným posunem, jaký
+  by měl příští tah (zarovnaný = posun z minulého tahu, jinak ze zdrojového bodu); vzorek „aktuální vrstva“ bere plátno
+  vrstvy, ostatní složení vrstev (mezipaměť podle verze dokumentu). Platí i pro retušovací štětec, ne v režimu masky.
+- Testy: rozmístění otisků přes úseky, interpolace tlaku, vyhlazení; e2e: výchozí tah beze změny, tok 30 % sčítá,
+  tlak 0,3 → tah 6 px místo 20, tlak 0,5 → krytí 50 % i po přejetí, airbrush za 0,8 s ztmaví bod z 10 % na 84 %,
+  razítko nakreslí to, co ukázal náhled.
+
 ## Plán dalších verzí
 
 ### Další
 - Rychlý výběr ve workeru (každý bod tahu je malá výplň – zatím stačí hlavní vlákno); úpravy obrazu po pruzích.
 - Obrys (kontura) úkosu, záře a saténu; vzorek jako zdroj plechovky a štětce; styly skupin.
 - Svislý text, styly odstavce.
-- Náhled zdroje uvnitř štětce razítka; retušování ve workeru; airbrush (sčítání efektu během tahu) a tlak pera.
+- Retušování ve workeru; tlak pera i u gumy a nástrojů retuše; tvary a dynamika štětce (panel Štětec).
 - Řezy podle vrstev (řez z obsahu vrstvy, který se posouvá s ní), zamknutí řezů; perspektivní oříznutí.
 - Výkon dál: předskládání i uvnitř skupin s krytím / režimem / maskou (izolovaná skupina), případně WebGL.

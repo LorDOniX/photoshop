@@ -94,6 +94,9 @@ export class StampTool implements Tool {
   patternId = 'builtin:checker';
   /** Zdrojový bod (razítko). */
   source: Source | null = null;
+  /** Náhled zdroje uvnitř kruhu štětce (razítko, retušovací štětec). */
+  previewSource = true;
+  private previewCache: { doc: ImageDocument; key: string; canvas: HTMLCanvasElement } | null = null;
   /** Posun zarovnaného razítka – nastaví ho první tah po výběru zdroje. */
   private offset: { dx: number; dy: number } | null = null;
   private current: Stroke | null = null;
@@ -403,6 +406,8 @@ export class StampTool implements Tool {
       return;
     }
     const r = Math.max(1, (editor.settings.brushSize / 2) * viewport.zoom);
+    const src = this.source;
+    if (this.usesSource && this.previewSource && src && !this.current && !editor.maskTarget) this.drawSourcePreview(ctx, editor, src, x, y, r);
     ctx.lineWidth = 1;
     ctx.strokeStyle = 'rgba(0,0,0,0.8)';
     ctx.beginPath();
@@ -413,12 +418,45 @@ export class StampTool implements Tool {
     ctx.arc(x, y, r + 1, 0, Math.PI * 2);
     ctx.stroke();
     // Zdroj razítka: křížek tam, odkud se právě bere (nebo zdrojový bod před prvním tahem).
-    const src = this.source;
     if (this.usesSource && src && src.doc === editor.doc) {
       const off = this.current ? { dx: this.current.dx, dy: this.current.dy } : this.aligned ? this.offset : null;
       const at = off ? viewport.toScreen(pointer.x + off.dx, pointer.y + off.dy) : viewport.toScreen(src.x, src.y);
       target(ctx, at.x, at.y, 6);
     }
+    ctx.restore();
+  }
+
+  /** Obraz, ze kterého náhled bere: aktivní vrstva zdroje, nebo složené vrstvy (mezipaměť podle verze dokumentu). */
+  private previewImage(doc: ImageDocument): { canvas: HTMLCanvasElement; x: number; y: number } | null {
+    const active = doc.activeLayer;
+    if (this.sample === 'current') return active && !active.isGroup ? { canvas: active.canvas, x: active.x, y: active.y } : null;
+    const key = `${doc.version}|${this.sample}|${active?.id}`;
+    const c = this.previewCache;
+    if (c && c.doc === doc && c.key === key) return { canvas: c.canvas, x: 0, y: 0 };
+    const canvas = createCanvas(doc.width, doc.height);
+    const layers = this.sample === 'below' && active ? doc.layers.slice(0, doc.indexOf(active.id) + 1) : doc.layers;
+    compositeLayers(get2d(canvas), layers);
+    this.previewCache = { doc, key, canvas };
+    return { canvas, x: 0, y: 0 };
+  }
+
+  /** Náhled zdroje: obraz, který by tah v tomto místě nakreslil, oříznutý do kruhu štětce (souřadnice obrazovky). */
+  private drawSourcePreview(ctx: CanvasRenderingContext2D, editor: Editor, src: Source, x: number, y: number, r: number): void {
+    const pointer = editor.pointer;
+    if (!pointer || !editor.sessions.some((s) => s.doc === src.doc)) return;
+    const img = this.previewImage(src.doc);
+    if (!img) return;
+    // Stejný posun jako u příštího tahu: zarovnaný drží posun z minula, jinak začne ze zdrojového bodu.
+    const off = this.aligned && this.offset ? this.offset : { dx: src.x - Math.round(pointer.x), dy: src.y - Math.round(pointer.y) };
+    const half = editor.settings.brushSize / 2;
+    const sx = pointer.x + off.dx - half - img.x;
+    const sy = pointer.y + off.dy - half - img.y;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = editor.viewport.zoom < 1;
+    ctx.drawImage(img.canvas, sx, sy, half * 2, half * 2, x - r, y - r, r * 2, r * 2);
     ctx.restore();
   }
 
@@ -452,6 +490,12 @@ export class StampTool implements Tool {
     }
     if (this.usesSource) {
       parts.push(selectField('Vzorek:', SAMPLE_MODES, this.sample, (v) => (this.sample = v as SampleMode)));
+      parts.push(
+        checkbox('Náhled zdroje', this.previewSource, (v) => {
+          this.previewSource = v;
+          editor.notifyView();
+        }),
+      );
     } else if (this.mode === 'spot') {
       parts.push(checkbox('Vzorek všech vrstev', this.sample === 'all', (v) => (this.sample = v ? 'all' : 'current')));
     } else {

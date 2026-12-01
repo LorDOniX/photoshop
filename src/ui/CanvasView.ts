@@ -157,7 +157,8 @@ export class CanvasView {
       y,
       screenX,
       screenY,
-      pressure: e.pressure,
+      // Tlak má smysl jen u pera – myš hlásí při stisku 0,5 a dotyk bez snímače také konstantu.
+      pressure: e.pointerType === 'pen' ? e.pressure : 1,
       button: e.button,
       shiftKey: e.shiftKey,
       altKey: e.altKey,

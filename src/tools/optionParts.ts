@@ -3,7 +3,7 @@ import { BLEND_MODES, type BlendMode } from '../core/Layer';
 import { iconButton, segmented, selectField, SliderField, textField, toggleButton, type SelectOption } from '../ui/controls';
 
 /*
- * Sdílené (zatím převážně nefunkční) prvky lišty voleb nástrojů – podle Photopea.
+ * Sdílené prvky lišty voleb nástrojů – podle Photopea (některé zatím jen připravené).
  */
 
 export const RATIOS = ['Volný', 'Pevný poměr', 'Pevná velikost', 'Původní poměr', '1 : 1', '4 : 3', '3 : 2', '16 : 9'];
@@ -19,9 +19,10 @@ export const selectionModes = () =>
 export const slider = (label: string, value: number, max = 100, unit = '%', min = 0) =>
   new SliderField({ label, value, min, max, unit }).element;
 
-export const pressureToggles = () => [
-  toggleButton(Gauge, 'Tlak pera ovládá krytí'),
-  toggleButton(PenLine, 'Tlak pera ovládá velikost'),
+/** Přepínače „tlak pera ovládá krytí / velikost“ (funkční jen u pera – myš má tlak vždy 100 %). */
+export const pressureToggles = (state: { opacity: boolean; size: boolean }, onChange: (kind: 'opacity' | 'size', value: boolean) => void) => [
+  toggleButton(Gauge, 'Tlak pera ovládá krytí', state.opacity, (v) => onChange('opacity', v)),
+  toggleButton(PenLine, 'Tlak pera ovládá velikost', state.size, (v) => onChange('size', v)),
 ];
 
 /** „Š: [ ] ⇄ V: [ ]“ */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { averageColor, parseHex, toHex } from '../src/core/color';
 import { restoreAlphaData } from '../src/core/paint/alpha';
+import { placeDabs, smoothTowards } from '../src/core/paint/dabs';
 import { multiplyMasks, softenEdge } from '../src/core/paint/fill';
 import { buildLut, gradientParam, gradientStops, presetStops, renderGradient, reverseGradient, sampleGradient, snapAngle, twoColorGradient, type GradientDef } from '../src/core/paint/gradient';
 import { SelectionMask } from '../src/core/selection/SelectionMask';
@@ -158,5 +159,32 @@ describe('vícebarevné přechody', () => {
     expect(reverseGradient(def).colors.map((c) => c.color)).toEqual(['#0000ff', '#00ff00', '#ff0000']);
     expect(reverseGradient(def).alphas.map((a) => a.pos)).toEqual([0, 0.75, 1]);
     expect(gradientStops(twoColorGradient('#000000', '#ffffff')).length).toBe(2);
+  });
+});
+
+describe('otisky štětce', () => {
+  const P = (x: number, y: number, pressure = 1) => ({ x, y, pressure });
+
+  it('stejné rozestupy přes více úseků, tlak se interpoluje', () => {
+    const first = placeDabs(P(0, 0), P(0, 0), 10, 0);
+    expect(first.dabs).toEqual([P(0, 0)]);
+    const a = placeDabs(P(0, 0, 0.2), P(25, 0, 0.7), 10, first.next);
+    expect(a.dabs.map((d) => d.x)).toEqual([10, 20]);
+    expect(a.dabs[0].pressure).toBeCloseTo(0.4);
+    expect(a.next).toBeCloseTo(5);
+    // Další úsek pokračuje tam, kde předchozí skončil (25 + 5 = 30, 40).
+    const b = placeDabs(P(25, 0), P(42, 0), 10, a.next);
+    expect(b.dabs.map((d) => d.x)).toEqual([30, 40]);
+    expect(b.next).toBeCloseTo(8);
+    // Krátký úsek bez otisku jen ubere ze zbytku.
+    const c = placeDabs(P(42, 0), P(45, 0), 10, b.next);
+    expect(c.dabs).toEqual([]);
+    expect(c.next).toBeCloseTo(5);
+  });
+
+  it('vyhlazení: 0 = hned v cíli, víc = pomaleji (nejvýš na desetinu)', () => {
+    expect(smoothTowards(P(0, 0), P(10, 20, 0.5), 0)).toEqual(P(10, 20, 0.5));
+    expect(smoothTowards(P(0, 0), P(10, 0), 0.5).x).toBeCloseTo(5.5);
+    expect(smoothTowards(P(0, 0), P(10, 0), 1).x).toBeCloseTo(1);
   });
 });

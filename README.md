@@ -138,7 +138,8 @@ Plechovka a přechod v režimu úprav masky kreslí do masky jasem barvy (stejn�
 posunutý stejně jako kurzor – křížek ukazuje, odkud se právě bere. *Zarovnané* drží posun i pro další tahy, bez něj
 začne každý tah znovu ze zdrojového bodu. *Vzorek:* aktuální vrstva, aktuální a nižší, nebo všechny vrstvy (vždy stav na
 začátku tahu). Velikost a krytí sdílí se štětcem, je tu i režim prolnutí; kreslí jen ve výběru, v režimu úprav masky
-klonuje masku. **Vzorkové razítko** (ve stejné skupině) kreslí vybraným vzorkem z knihovny – zarovnané navazuje na
+klonuje masku. *Náhled zdroje* ukazuje uvnitř kruhu štětce, co tah v tom místě nakreslí (i u retušovacího štětce).
+**Vzorkové razítko** (ve stejné skupině) kreslí vybraným vzorkem z knihovny – zarovnané navazuje na
 dlaždice v celém dokumentu, jinak začíná v místě tahu.
 
 **Retušovací štětce (J):** *Retušovací štětec* se ovládá jako razítko (Alt+klik = zdroj, zarovnané, vzorek vrstev), ale po
@@ -200,6 +201,11 @@ u všech vybraných vrstev.
 **Ořezová maska** (`Ctrl+Alt+G` nebo Alt+klik na vrstvu v panelu): vrstva je vidět jen tam, kde má pixely vrstva pod ní (základ – v panelu podtržený,
 ořezaná vrstva má šipku). Základem může být i skupina – ořezané vrstvy jsou pak vidět jen na viditelném obsahu skupiny
 (včetně její masky). Krytí, režim a viditelnost základu platí pro celou ořezovou masku.
+
+**Štětec:** *Tok* = kolik barvy přidá každý otisk – přejíždění v jednom tahu barvu sčítá až do *Krytí* (tok 100 % kreslí
+hned plným krytím). *Airbrush* přidává barvu, i když se kurzor nehýbe (s tokem pod 100 %). *Vyhlazení* zklidní roztřesený
+tah (čára se táhne za kurzorem, po puštění dojede do konce). Tlak pera (jen u pera, myš a dotyk mají plný tlak) může
+ovládat *krytí* (místo se při přejetí nesčítá – platí nejsilnější tlak) a *velikost*.
 
 **Tužka** kreslí bez vyhlazení (ostré pixely; *Automatické mazání* = tah začatý na barvě popředí kreslí barvou pozadí).
 **Kouzelná guma** jedním klikem vymaže oblast podobné barvy. **Guma pozadí** maže v kruhu štětce jen barvu podobnou té pod
