@@ -787,6 +787,14 @@ button {
 .swatch-cell:hover {
   outline: 1px solid #fff;
 }
+.swatch-add {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 14px;
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--muted);
+}
 
 /* vrstvy */
 .layers-panel {
@@ -816,7 +824,7 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: var(--row-h, 34px);
   padding: 0 6px 0 4px;
   border-bottom: 1px solid var(--border);
   cursor: default;
@@ -884,8 +892,8 @@ button {
   border: none;
 }
 .thumb {
-  width: 34px;
-  height: 24px;
+  width: var(--thumb-w, 34px);
+  height: var(--thumb-h, 24px);
   flex: none;
   border: 1px solid #2a2a2a;
 }
@@ -1693,4 +1701,53 @@ input.brush-value {
 }
 .text-panel .slider-input {
   width: 64px;
+}
+
+/* filtr vrstev a propojení */
+.layer-filter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.layer-filter .opt-select {
+  flex: 1;
+  min-width: 0;
+}
+.layer-filter .opt-input {
+  width: 80px;
+}
+.layer-filter-empty {
+  padding: 8px;
+}
+.link-badge {
+  display: flex;
+  flex: none;
+  color: var(--muted);
+}
+
+/* snímky historie */
+.history-snap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--bg) 35%, transparent);
+}
+.history-snap-name {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.history-snap-remove {
+  display: none;
+  padding: 1px;
+  color: var(--text);
+  background: none;
+  border: none;
+}
+.history-snap:hover .history-snap-remove {
+  display: flex;
 }

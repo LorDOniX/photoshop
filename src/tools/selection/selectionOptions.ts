@@ -35,7 +35,7 @@ export function selectionOptionsUI(editor: Editor, parts: SelectionOptionParts):
 
   const items: Node[] = [modes, separator(), slider('Prolnutí:', 'feather', 250, ' px')];
   if (parts.antiAlias) items.push(checkbox('Vyhlazování', o.antiAlias, (v) => set({ antiAlias: v })));
-  items.push(textButton('Upřesnit okraj', undefined, 'Připravujeme'));
+  items.push(textButton('Upřesnit okraj…', () => editor.actions.run('select.refineEdge'), 'Upřesnit okraj výběru (Ctrl+Alt+R)'));
 
   if (parts.style) {
     const sizeInput = (key: 'fixedWidth' | 'fixedHeight') => {

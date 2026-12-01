@@ -4,7 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createCanvas, get2d } from '../core/canvas';
 import { getPattern, isBuiltinPattern, patternCanvas, registerPattern } from '../core/patterns';
 import { ImageDocument } from '../core/ImageDocument';
-import { Layer, type LayerProps } from '../core/Layer';
+import { LAYER_COLORS, Layer, type LayerProps } from '../core/Layer';
 import { layerPatternIds, setFillData, type FillContent } from '../core/fillLayer';
 import { setTextData, type TextData } from '../core/text';
 import { canvasToBlob } from './files';
@@ -47,7 +47,7 @@ interface ProjectManifest {
 }
 
 /** Zámky vrstvy (starší projekty je nemají). */
-function locksOf(lm: Partial<LayerManifest>): Pick<LayerProps, 'lockTransparency' | 'lockPixels' | 'lockPosition' | 'clipped' | 'effects' | 'fillOpacity' | 'adjustment'> {
+function locksOf(lm: Partial<LayerManifest>): Pick<LayerProps, 'lockTransparency' | 'lockPixels' | 'lockPosition' | 'clipped' | 'effects' | 'fillOpacity' | 'adjustment' | 'color' | 'linkGroup'> {
   return {
     lockTransparency: !!lm.lockTransparency,
     lockPixels: !!lm.lockPixels,
@@ -56,6 +56,8 @@ function locksOf(lm: Partial<LayerManifest>): Pick<LayerProps, 'lockTransparency
     effects: lm.effects ?? null,
     fillOpacity: lm.fillOpacity ?? 1,
     adjustment: lm.adjustment ?? null,
+    color: LAYER_COLORS.some((c) => c.value === lm.color) ? lm.color! : 'none',
+    linkGroup: typeof lm.linkGroup === 'string' ? lm.linkGroup : null,
   };
 }
 

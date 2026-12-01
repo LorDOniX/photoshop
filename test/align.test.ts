@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignOffsets, alphaBounds, distributeOffsets } from '../src/core/align';
+import { alignOffsets, alphaBounds, distancesTo, distributeOffsets, gridOffsets } from '../src/core/align';
 import { clippingBase, isClippingBase, type TreeItem } from '../src/core/groups';
 import { squaredDistance, strokeMask } from '../src/core/paint/stroke';
 import { SelectionMask } from '../src/core/selection/SelectionMask';
@@ -80,5 +80,29 @@ describe('ořezová maska', () => {
     expect(isClippingBase(list, 'x')).toBe(false);
     const inGroup = [it_('x', true, 'g'), it_('g', false, null, true)];
     expect(clippingBase(inGroup, 'x')).toBeNull();
+  });
+});
+
+describe('mřížka a vzdálenosti (Přesun)', () => {
+  it('uspořádání do mřížky po řádcích', () => {
+    // 4 obdélníky → 2 sloupce; buňka 30 × 20, mezera 5, začátek v (10, 10).
+    const rects = [r(100, 50, 30, 10), r(10, 10, 20, 20), r(60, 10, 10, 10), r(10, 80, 5, 5)];
+    const off = gridOffsets(rects, 5);
+    const placed = rects.map((q, i) => [q.x + off[i].dx, q.y + off[i].dy]);
+    expect(placed).toEqual([
+      [10, 35],
+      [10, 10],
+      [45, 10],
+      [45, 35],
+    ]);
+    expect(gridOffsets([r(0, 0, 1, 1)], 5)).toEqual([{ dx: 0, dy: 0 }]);
+  });
+
+  it('vzdálenosti k okolí a okrajům dokumentu', () => {
+    const doc = { width: 200, height: 100 };
+    const d = distancesTo(r(50, 40, 20, 20), [r(0, 45, 10, 10), r(100, 0, 10, 10), r(55, 80, 5, 5)], doc);
+    // Vlevo vrstva (okraj 10), vpravo jen okraj dokumentu (vrstva vpravo nahoře se svisle nepřekrývá), nahoře okraj, dole vrstva.
+    expect(d.map((x) => x.value)).toEqual([40, 130, 40, 20]);
+    expect(d[0]).toMatchObject({ x1: 10, x2: 50, y1: 50, y2: 50 });
   });
 });

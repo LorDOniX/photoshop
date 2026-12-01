@@ -53,6 +53,8 @@ interface Stroke {
    * okraj nemá (krytí k okraji klesá k nule), takže zůstane měkká.
    */
   harden: boolean;
+  /** Guma v režimu Blok: strana čtverce v px dokumentu (0 = jiný režim). */
+  block: number;
   timer: number;
 }
 
@@ -78,6 +80,8 @@ export class BrushTool implements Tool {
   /** Tlak pera řídí krytí / velikost. */
   pressureOpacity = false;
   pressureSize = false;
+  /** Guma: maže jako štětec (měkce), tužka (ostré pixely) nebo blok (čtverec 16 px obrazovky, plné krytí). */
+  eraserMode: 'brush' | 'pencil' | 'block' = 'brush';
 
   constructor(
     private readonly editor: Editor,
@@ -91,11 +95,25 @@ export class BrushTool implements Tool {
     [this.id, this.name, this.icon, this.shortcut] = info[mode];
   }
 
-  /** Tužka kreslí bez vyhlazení – body se přichytí na středy pixelů. */
+  /** Tužka a guma v režimu tužky kreslí bez vyhlazení. */
+  private get pencilLike(): boolean {
+    return this.mode === 'pencil' || (this.mode === 'eraser' && this.eraserMode === 'pencil');
+  }
+
+  private get blockMode(): boolean {
+    return this.mode === 'eraser' && this.eraserMode === 'block';
+  }
+
+  /** Strana čtverce gumy Blok v px dokumentu – 16 px obrazovky (jako ve Photoshopu). */
+  private blockSize(): number {
+    return Math.max(1, Math.round(16 / this.editor.viewport.zoom));
+  }
+
+  /** Tužka (a guma Tužka / Blok) kreslí bez vyhlazení – body se přichytí na středy pixelů. */
   private point(p: { x: number; y: number }, layer: Layer): { x: number; y: number } {
     const x = p.x - layer.x;
     const y = p.y - layer.y;
-    return this.mode === 'pencil' ? { x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5 } : { x, y };
+    return this.pencilLike || this.blockMode ? { x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5 } : { x, y };
   }
 
   pointerDown(p: ToolPointer): void {
@@ -121,13 +139,14 @@ export class BrushTool implements Tool {
       if (px[3] > 0 && toHex({ r: px[0], g: px[1], b: px[2] }) === color.toLowerCase()) paint = secondaryColor;
     }
     const strokeColor = isMask ? '#fff' : lockAlpha && this.mode === 'eraser' ? secondaryColor : paint;
-    const pencil = this.mode === 'pencil';
-    // Tužka nemá tok ani airbrush (jen tlak na velikost a krytí).
+    const pencil = this.pencilLike;
+    const block = this.blockMode ? this.blockSize() : 0;
+    // Tužka nemá tok ani airbrush (jen tlak na velikost a krytí); guma Blok jen plné čtverce.
     const flow = pencil ? 1 : this.flow;
-    const airbrush = !pencil && this.airbrush;
+    const airbrush = !pencil && !block && this.airbrush;
     const tip = { ...this.editor.brushTip };
     const dabs =
-      flow < 1 || airbrush || this.pressureSize || this.pressureOpacity || !isPlainTip(tip)
+      !block && (flow < 1 || airbrush || this.pressureSize || this.pressureOpacity || !isPlainTip(tip))
         ? new DabStroke(canvas.width, canvas.height, {
             tip,
             size: brushSize,
@@ -158,14 +177,15 @@ export class BrushTool implements Tool {
       last: start,
       raw: start,
       bounds: null,
-      opacity: brushOpacity,
-      size: brushSize,
+      opacity: block ? 1 : brushOpacity,
+      size: block || brushSize,
       selection: this.editor.doc.selection ? maskToCanvas(this.editor.doc.selection) : null,
       // Guma v masce kreslí barvou pozadí (jako ve Photoshopu).
       maskValue: luminance(this.mode === 'eraser' ? secondaryColor : color),
       lockAlpha,
       dabs,
       harden: pencil && (tip.shape !== null || tip.hardness >= 1),
+      block,
       timer: 0,
     };
     this.segment(start, start);
@@ -220,6 +240,18 @@ export class BrushTool implements Tool {
     if (!s) return;
     if (s.dabs) {
       this.compose(s, s.dabs.segment(a, b));
+      return;
+    }
+    if (s.block) {
+      // Blok: čtverce zarovnané na pixely po celé dráze (po 1 px).
+      const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+      const half = s.block / 2;
+      for (let i = 0; i <= n; i++) {
+        const x = a.x + ((b.x - a.x) * i) / n;
+        const y = a.y + ((b.y - a.y) * i) / n;
+        s.strokeCtx.fillRect(Math.round(x - half), Math.round(y - half), s.block, s.block);
+      }
+      this.compose(s, { x: Math.min(a.x, b.x) - half - 1, y: Math.min(a.y, b.y) - half - 1, width: Math.abs(a.x - b.x) + s.block + 2, height: Math.abs(a.y - b.y) + s.block + 2 });
       return;
     }
     // Výchozí špička: souvislá čára.
@@ -281,6 +313,17 @@ export class BrushTool implements Tool {
     if (this.picking) return eyedropperOf(editor)?.drawOverlay(ctx, editor);
     if (!editor.pointer) return;
     const { x, y } = editor.viewport.toScreen(editor.pointer.x, editor.pointer.y);
+    if (this.blockMode) {
+      // Blok: čtverec 16 px obrazovky (zaokrouhlený na celé pixely dokumentu).
+      const side = this.blockSize() * editor.viewport.zoom;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+      ctx.strokeRect(Math.round(x - side / 2) + 0.5, Math.round(y - side / 2) + 0.5, Math.round(side), Math.round(side));
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.strokeRect(Math.round(x - side / 2) - 0.5, Math.round(y - side / 2) - 0.5, Math.round(side) + 2, Math.round(side) + 2);
+      ctx.restore();
+      return;
+    }
     const r = Math.max(1, (editor.settings.brushSize / 2) * editor.viewport.zoom);
     drawTipOutline(ctx, editor, x, y, r);
   }
@@ -318,7 +361,21 @@ export class BrushTool implements Tool {
       tipParts.elements[0],
       size.element,
       tipParts.elements[1],
-      this.mode !== 'eraser' ? blendModeSelect(this.blendMode, (v) => (this.blendMode = v)) : selectField('Režim:', ['Štětec', 'Tužka']),
+      this.mode !== 'eraser'
+        ? blendModeSelect(this.blendMode, (v) => (this.blendMode = v))
+        : selectField(
+            'Režim:',
+            [
+              { value: 'brush', label: 'Štětec' },
+              { value: 'pencil', label: 'Tužka' },
+              { value: 'block', label: 'Blok' },
+            ],
+            this.eraserMode,
+            (v) => {
+              this.eraserMode = v as BrushTool['eraserMode'];
+              editor.notifyView();
+            },
+          ),
       opacity.element,
       pencil ? checkbox('Automatické mazání', this.autoErase, (v) => (this.autoErase = v)) : null,
       // Tok = krytí jednoho otisku; tah se v překryvu sčítá až do krytí štětce. Tužka tok ani airbrush nemá.

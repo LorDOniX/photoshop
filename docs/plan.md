@@ -23,7 +23,7 @@ Velikost: **S** do ~500 řádků, **M** ~500–1500, **L** nad 1500 (podle zkuš
 
 | Fáze | Obsah | Velikost | Závisí na |
 |---|---|---|---|
-| 0.36 | Drobnosti a připravené ovládání (guma, přesun, vzorník, snímky historie, štítky vrstev…) | M | – |
+| ✅ 0.36 | Drobnosti a připravené ovládání (guma, přesun, vzorník, snímky historie, štítky vrstev…) | M | – |
 | 0.37 | Chybějící režimy prolnutí, Možnosti prolnutí | M–L | – |
 | 0.38 | Kanály, alfa kanály, uložení / načtení výběru, rychlá maska | L | – |
 | 0.39 | Transformace: zkosit, zkreslit, perspektiva; perspektivní oříznutí | M | – |
@@ -55,7 +55,11 @@ Celkem **25 fází** (8 × M, 8 × M–L, 9 × L).
 
 ## Kategorie – co chybí a kde to je
 
-### A. Připravené ovládání bez funkce (drobnosti) → 0.36
+### A. Připravené ovládání bez funkce (drobnosti) → ✅ 0.36
+
+*Hotovo ve verzi 0.36* (navíc přepínač přiblížit / oddálit u Lupy a *Uspořádat do mřížky* v liště Přesunu, které
+byly také jen atrapy). Zbývá jen *Možnosti prolnutí* z nabídky panelu Vrstvy → 0.37.
+
 - Výběr (obdélník, elipsa, laso…): tlačítko *Upřesnit okraj* v liště voleb (akce `select.refineEdge` existuje, tlačítko není napojené).
 - Guma: *Režim* Štětec / Tužka (v liště je jen atrapa), doplnit i Blok.
 - Přesun: *Automatický výběr* (vrstva / skupina pod kurzorem, volba Složka / Vrstva), *Transformační úchyty*,
@@ -189,18 +193,18 @@ Celkem **25 fází** (8 × M, 8 × M–L, 9 × L).
 
 ## Fáze podrobně
 
-### 0.36 – Drobnosti a připravené ovládání (M)
-- [ ] Výběrové nástroje: tlačítko *Upřesnit okraj* napojit na `select.refineEdge`.
-- [ ] Guma: režim Štětec / Tužka / Blok.
-- [ ] Přesun: automatický výběr (vrstva / skupina), transformační úchyty (přechod do volné transformace),
+### ✅ 0.36 – Drobnosti a připravené ovládání (M)
+- [x] Výběrové nástroje: tlačítko *Upřesnit okraj* napojit na `select.refineEdge`.
+- [x] Guma: režim Štětec / Tužka / Blok.
+- [x] Přesun: automatický výběr (vrstva / skupina), transformační úchyty (přechod do volné transformace),
       vzdálenosti k okolním vrstvám, uložit vybrané vrstvy (PNG / ZIP), zarovnat k (výběr / plátno / klíčový objekt).
-- [ ] Ruka, Lupa: *Všechny dokumenty*.
-- [ ] Panel Vrstvy: propojení vrstev (společný posun a transformace, ikona řetězu, projekt a PSD), filtr vrstev,
+- [x] Ruka, Lupa: *Všechny dokumenty*.
+- [x] Panel Vrstvy: propojení vrstev (společný posun a transformace, ikona řetězu, projekt a PSD), filtr vrstev,
       dialog zámků, velikost náhledů, náhledy podle vrstvy / dokumentu.
-- [ ] Barevné štítky vrstev (kontextové menu *Barva*, projekt, PSD).
-- [ ] Historie: snímky (*Nový snímek*, návrat, smazání).
-- [ ] Vzorník: přidat barvu popředí, smazat barvu, načíst vzorník (ACO, GPL, ASE), obnovit výchozí, uložení v prohlížeči.
-- [ ] Obraz → Duplikovat; Další → O aplikaci (verze, odkazy).
+- [x] Barevné štítky vrstev (kontextové menu *Barva*, projekt, PSD).
+- [x] Historie: snímky (*Nový snímek*, návrat, smazání).
+- [x] Vzorník: přidat barvu popředí, smazat barvu, načíst vzorník (ACO, GPL, ASE), obnovit výchozí, uložení v prohlížeči.
+- [x] Obraz → Duplikovat; Další → O aplikaci (verze, odkazy).
 
 ### 0.37 – Režimy prolnutí a Možnosti prolnutí (M–L)
 - [ ] 11 chybějících režimů: výpočet po pixelech v mezipaměti složení (vrstvy, skupiny, styly, štětec, PSD bez náhrady).

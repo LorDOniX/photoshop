@@ -24,7 +24,7 @@ import { TransformSession } from './transform/session';
 import { Layer, type LayerProps, type LockKind } from './Layer';
 import { restoreAlpha } from './paint/alpha';
 import { strokeMask, type StrokePosition } from './paint/stroke';
-import { alignOffsets, alphaBounds, distributeOffsets, type AlignKind, type DistributeAxis, type Offset } from './align';
+import { alignOffsets, alphaBounds, distributeOffsets, gridOffsets, type AlignKind, type DistributeAxis, type Offset } from './align';
 import { canvasPattern, getPattern } from './patterns';
 import type { Adjustment } from './adjust';
 import { renderFill, type FillContent } from './fillLayer';
@@ -51,6 +51,8 @@ import { extractPixels, layerAlphaMask, maskToCanvas, rasterizeMask, samplePixel
 import { growSelection } from './selection/floodFill';
 import { SelectionMask, type SelectionMode } from './selection/SelectionMask';
 import { Viewport } from './Viewport';
+import { createId } from './id';
+import { copyContent, liveContent, RestoreSnapshotCommand, type Snapshot } from './snapshot';
 import { DEFAULT_TIP, normalizeTip, type BrushTip } from './paint/brushTip';
 import { ActionRegistry } from './actions';
 import { compositeLayers, flattenDocument } from '../render/composite';
@@ -107,6 +109,8 @@ export interface DocSession {
   layerCounter: number;
   /** Poslední krok historie v okamžiku uložení (null = výchozí stav). */
   savedAt: Command | null;
+  /** Snímky historie (panel Historie → Nový snímek). */
+  snapshots: Snapshot[];
 }
 
 let sessionCounter = 0;
@@ -167,6 +171,13 @@ export class Editor extends Emitter<EditorEvents> {
   private untitledCounter = 0;
   /** Limit paměti historie každé záložky (bajty); nejstarší kroky nad limit se zahodí. */
   historyMemoryLimit = DEFAULT_HISTORY_MEMORY;
+  /** Ruka a Lupa posouvají / přibližují všechny záložky (volba *Všechny dokumenty*). */
+  viewAllDocuments = false;
+  /**
+   * K čemu se zarovnávají vrstvy (Přesun → další možnosti zarovnání): automaticky (výběr, jinak vrstvy navzájem,
+   * jedna vrstva k plátnu), k plátnu, nebo ke klíčovému objektu (aktivní vrstva zůstane na místě).
+   */
+  alignTo: 'auto' | 'canvas' | 'key' = 'auto';
 
   constructor() {
     super();
@@ -215,6 +226,7 @@ export class Editor extends Emitter<EditorEvents> {
       lastSelection: null,
       layerCounter: doc.layers.length,
       savedAt: null,
+      snapshots: [],
     };
     session.history.on('change', () => {
       if (session === this.session) this.emit('history');
@@ -244,6 +256,50 @@ export class Editor extends Emitter<EditorEvents> {
     this.emit('history');
     this.emit('documents');
     this.emit('view');
+  }
+
+  // ---- snímky historie ----
+
+  /** Nový snímek aktuálního stavu dokumentu (úplná kopie). */
+  createSnapshot(name?: string): Snapshot {
+    const list = this.session.snapshots;
+    const snap: Snapshot = { id: createId(), name: name?.trim() || `Snímek ${list.length + 1}`, content: copyContent(liveContent(this.doc)) };
+    list.push(snap);
+    this.emit('history');
+    return snap;
+  }
+
+  /** Obnoví snímek jako krok historie (jde vrátit). */
+  restoreSnapshot(id: string): void {
+    const snap = this.session.snapshots.find((s) => s.id === id);
+    if (!snap) return;
+    this.activeTool?.deactivate?.();
+    this.execute(new RestoreSnapshotCommand(this.doc, snap));
+  }
+
+  deleteSnapshot(id: string): void {
+    const list = this.session.snapshots;
+    const i = list.findIndex((s) => s.id === id);
+    if (i < 0) return;
+    list.splice(i, 1);
+    this.emit('history');
+  }
+
+  /**
+   * Ruka a Lupa s volbou *Všechny dokumenty*: ostatní záložky dostanou stejný zoom a stejné relativní místo
+   * dokumentu uprostřed okna (projeví se při přepnutí záložky).
+   */
+  syncViewToAll(): void {
+    if (!this.viewAllDocuments) return;
+    const vp = this.viewport;
+    const doc = this.doc;
+    const c = vp.toDoc(vp.width / 2, vp.height / 2);
+    const u = doc.width ? c.x / doc.width : 0.5;
+    const v = doc.height ? c.y / doc.height : 0.5;
+    for (const s of this.sessions) {
+      if (s === this.session) continue;
+      s.view = { zoom: vp.zoom, panX: vp.width / 2 - u * s.doc.width * vp.zoom, panY: vp.height / 2 - v * s.doc.height * vp.zoom };
+    }
   }
 
   /** Nastaví limit paměti historie všem záložkám (přebytečné nejstarší kroky se hned zahodí). */
@@ -647,9 +703,38 @@ export class Editor extends Emitter<EditorEvents> {
     return this.subtree(layer).filter((l) => !l.isGroup || !!l.mask);
   }
 
-  /** Vrstvy, které posouvá nástroj Přesun: všechny vybrané (i obsah vybraných skupin) kromě zamčených. */
+  /** Vybrané vrstvy a vrstvy s nimi propojené (Propojit vrstvy). */
+  linkedRoots(): Layer[] {
+    const roots = this.selectedRoots();
+    const groups = new Set(roots.map((l) => l.linkGroup).filter((g): g is string => !!g));
+    if (!groups.size) return roots;
+    return [...roots, ...this.doc.layers.filter((l) => l.linkGroup && groups.has(l.linkGroup) && !roots.includes(l))];
+  }
+
+  /** Vrstvy, které posouvá nástroj Přesun: všechny vybrané a propojené (i obsah skupin) kromě zamčených. */
   movableSelection(): Layer[] {
-    return [...new Set(this.selectedRoots().flatMap((l) => this.movableLayers(l)))].filter((l) => !this.isLocked(l, 'lockPosition'));
+    return [...new Set(this.linkedRoots().flatMap((l) => this.movableLayers(l)))].filter((l) => !this.isLocked(l, 'lockPosition'));
+  }
+
+  /** Je vrstva propojená s jinou vrstvou? */
+  isLinked(layer: Layer): boolean {
+    return !!layer.linkGroup && this.doc.layers.some((l) => l !== layer && l.linkGroup === layer.linkGroup);
+  }
+
+  /**
+   * Propojit vrstvy: vybrané (aspoň dvě) se propojí; jsou-li už všechny propojené spolu, propojení se zruší.
+   * Jedna vybraná propojená vrstva se odpojí.
+   */
+  toggleLink(): void {
+    const roots = this.selectedRoots();
+    if (!roots.length) return;
+    const g = roots[0].linkGroup;
+    const unlink = roots.length === 1 || (!!g && roots.every((l) => l.linkGroup === g));
+    if (roots.length === 1 && !roots[0].linkGroup) return;
+    const next = unlink ? null : createId();
+    const label = unlink ? 'Zrušit propojení vrstev' : 'Propojit vrstvy';
+    const cmds = roots.map((l) => new SetLayerPropsCommand(this.doc, l.id, { linkGroup: l.linkGroup }, { linkGroup: next }, label));
+    this.execute(cmds.length === 1 ? cmds[0] : new MacroCommand(label, cmds));
   }
 
   // ---- vlastnosti a zarovnání více vrstev (0.8) ----
@@ -729,10 +814,17 @@ export class Editor extends Emitter<EditorEvents> {
   alignLayers(kind: AlignKind): void {
     const { roots, rects } = this.alignItems();
     if (!roots.length) return;
-    const sel = this.doc.selection?.bounds();
-    let ref: Rect | null = sel ?? null;
-    if (!ref && rects.length > 1) for (const r of rects) ref = unionRect(ref, r);
-    ref ??= { x: 0, y: 0, width: this.doc.width, height: this.doc.height };
+    const canvas = { x: 0, y: 0, width: this.doc.width, height: this.doc.height };
+    let ref: Rect | null = null;
+    if (this.alignTo === 'canvas') ref = canvas;
+    else if (this.alignTo === 'key') {
+      const key = roots.findIndex((l) => l.id === this.doc.activeLayerId);
+      ref = key >= 0 ? rects[key] : null;
+    } else {
+      ref = this.doc.selection?.bounds() ?? null;
+      if (!ref && rects.length > 1) for (const r of rects) ref = unionRect(ref, r);
+    }
+    ref ??= canvas;
     const labels: Record<AlignKind, string> = {
       left: 'Zarovnat levé okraje',
       hcenter: 'Zarovnat na střed vodorovně',
@@ -742,6 +834,14 @@ export class Editor extends Emitter<EditorEvents> {
       bottom: 'Zarovnat dolní okraje',
     };
     this.moveRoots(roots, alignOffsets(rects, ref, kind), labels[kind]);
+  }
+
+  /** Uspořádá vybrané vrstvy do mřížky (aspoň dvě) – mezera 10 % menšího rozměru buňky. */
+  arrangeGrid(): void {
+    const { roots, rects } = this.alignItems();
+    if (roots.length < 2) return;
+    const gap = Math.round(Math.min(Math.max(...rects.map((r) => r.width)), Math.max(...rects.map((r) => r.height))) * 0.1);
+    this.moveRoots(roots, gridOffsets(rects, gap), 'Uspořádat do mřížky');
   }
 
   /** Stejné mezery mezi vybranými vrstvami (aspoň tři). */

@@ -2,7 +2,9 @@ import { zipSync } from 'fflate';
 import { createCanvas, get2d } from '../core/canvas';
 import type { ImageDocument } from '../core/ImageDocument';
 import { numberedSlices, sliceLabel } from '../core/slices';
-import { flattenDocument } from '../render/composite';
+import { compositeLayers, flattenDocument } from '../render/composite';
+import { alphaBounds } from '../core/align';
+import type { Layer } from '../core/Layer';
 import { canvasToBlob } from './files';
 
 export type ExportFormat = 'png' | 'jpeg' | 'webp';
@@ -51,4 +53,39 @@ export async function exportSlices(doc: ImageDocument, format: ExportFormat, qua
   }
   const zipped = zipSync(files, { level: 0 });
   return { zip: new Blob([zipped as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), count };
+}
+
+/**
+ * Uloží vybrané vrstvy: každá (skupina i s obsahem, se styly a maskou) oříznutá na svůj obsah jako PNG.
+ * Vrací soubory podle názvů vrstev; prázdné vrstvy se vynechají. Skrytá vrstva se vykreslí, jako by byla vidět.
+ */
+export async function exportLayers(layers: ReadonlyArray<{ name: string; list: Layer[] }>, width: number, height: number): Promise<Array<{ name: string; blob: Blob }>> {
+  const out: Array<{ name: string; blob: Blob }> = [];
+  const used = new Set<string>();
+  for (const { name, list } of layers) {
+    const root = list[list.length - 1];
+    const wasVisible = root.visible;
+    root.visible = true;
+    const c = createCanvas(width, height);
+    const ctx = get2d(c);
+    compositeLayers(ctx, list);
+    root.visible = wasVisible;
+    const b = alphaBounds(ctx.getImageData(0, 0, width, height).data, width, height);
+    if (!b) continue;
+    const piece = createCanvas(b.width, b.height);
+    get2d(piece).drawImage(c, -b.x, -b.y);
+    const stem = (name.trim() || 'vrstva').replace(/[\\/:*?"<>|]+/g, '_');
+    let file = `${stem}.png`;
+    for (let k = 2; used.has(file); k++) file = `${stem}_${k}.png`;
+    used.add(file);
+    out.push({ name: file, blob: await canvasToBlob(piece, 'image/png') });
+  }
+  return out;
+}
+
+/** Soubory do jednoho ZIP. */
+export async function zipFiles(files: ReadonlyArray<{ name: string; blob: Blob }>): Promise<Blob> {
+  const entries: Record<string, Uint8Array> = {};
+  for (const f of files) entries[f.name] = new Uint8Array(await f.blob.arrayBuffer());
+  return new Blob([zipSync(entries, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' });
 }

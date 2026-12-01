@@ -1,5 +1,6 @@
 import { LAYER_KINDS } from './adjustments';
 import { FILTER_MENU } from './filters';
+import { LAYER_COLORS } from '../core/Layer';
 import { placeholderAction, type ActionRegistry } from '../core/actions';
 import type { MenuDef } from '../ui/MenuBar';
 import type { MenuItem } from '../ui/Menu';
@@ -120,7 +121,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     'image.trim',
     'image.revealAll',
     '-',
-    todo('Duplikovat'),
+    'image.duplicate',
   ];
 
   const layer: MenuItem[] = [
@@ -175,6 +176,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     '-',
     'layer.group',
     'layer.ungroup',
+    'layer.link',
     sub('Uspořádat', ['layer.front', 'layer.up', 'layer.down', 'layer.back']),
     sub('Zarovnat', ['layer.alignLeft', 'layer.alignHCenter', 'layer.alignRight', '-', 'layer.alignTop', 'layer.alignVCenter', 'layer.alignBottom']),
     sub('Rozmístit', ['layer.distributeH', 'layer.distributeV']),
@@ -251,7 +253,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     todo('Klávesové zkratky'),
     todo('Použít WebGL'),
     '-',
-    todo('O aplikaci'),
+    'app.about',
   ];
 
   const layerContext: MenuItem[] = [
@@ -278,7 +280,8 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     'layer.mergeVisible',
     'layer.flatten',
     '-',
-    todoSub('Barva', ['Žádná', 'Červená', 'Oranžová', 'Žlutá', 'Zelená', 'Modrá', 'Fialová', 'Šedá']),
+    'layer.link',
+    sub('Barva', LAYER_COLORS.map((c) => `layer.color.${c.value}`)),
   ];
 
   return {
@@ -296,18 +299,19 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     layerContext,
     maskContext: ['mask.toggle', 'mask.delete', 'mask.apply', '-', 'mask.toSelection'],
     panels: {
-      history: ['history.clear', todo('Nový snímek')],
+      history: ['history.snapshot', 'history.clear'],
       brush: ['brush.newPreset', 'edit.defineBrush', '-', 'brush.reset'],
-      swatches: [todo('Přidat barvu popředí'), todo('Načíst vzorník…'), todo('Obnovit výchozí')],
+      swatches: ['swatches.add', 'swatches.load', 'swatches.reset'],
       layers: [
-        todo('Filtr'),
+        'layers.filter',
         todo('Možnosti prolnutí'),
-        todo('Zámek'),
+        'layers.locks',
+        'layer.link',
         '-',
-        todo('Zmenšit náhledy'),
-        todo('Zvětšit náhledy'),
-        todo('Náhledy podle vrstvy'),
-        todo('Náhledy podle dokumentu'),
+        'layers.thumbsSmaller',
+        'layers.thumbsLarger',
+        'layers.thumbsByLayer',
+        'layers.thumbsByDocument',
       ],
       channels: [todo('Nový kanál'), todo('Duplikovat kanál'), todo('Smazat kanál')],
       paths: [todo('Nová cesta'), todo('Smazat cestu'), todo('Vytvořit výběr')],

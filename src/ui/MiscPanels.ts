@@ -1,31 +1,106 @@
 import { Eye } from 'lucide';
 import type { Editor } from '../core/Editor';
+import { pickFile } from '../io/files';
+import { defaultSwatches, loadSwatches, readSwatchFile, saveSwatches, type Swatch } from '../io/swatches';
+import { confirmDialog, showForm, showMessage } from './dialogs';
 import { h } from './dom';
+import { showContextMenu } from './Menu';
 import { icon } from './icons';
 
-const SWATCHES = [
-  '#000000', '#1f1f1f', '#3f3f3f', '#5f5f5f', '#7f7f7f', '#9f9f9f', '#bfbfbf', '#dfdfdf', '#ffffff',
-  '#ff0000', '#ff8000', '#ffff00', '#80ff00', '#00ff00', '#00ff80', '#00ffff', '#0080ff', '#0000ff',
-  '#8000ff', '#ff00ff', '#ff0080', '#800000', '#804000', '#808000', '#408000', '#008000', '#008040',
-  '#008080', '#004080', '#000080', '#400080', '#800080', '#800040', '#f2c6a0', '#c68e5a', '#8c5a2b',
-  '#ffc0c0', '#ffe0c0', '#ffffc0', '#c0ffc0', '#c0ffff', '#c0c0ff', '#ffc0ff', '#e6d2b4', '#b4a078',
-];
-
-/** Vzorník – klik nastaví barvu popředí, Alt+klik barvu pozadí. */
+/**
+ * Vzorník – klik nastaví barvu popředí, Alt+klik barvu pozadí, pravé tlačítko = smazat. Nabídka panelu:
+ * přidat barvu popředí, načíst vzorník (ACO, ASE, GPL), obnovit výchozí. Vzorník se pamatuje v prohlížeči.
+ */
 export function createSwatchesPanel(editor: Editor): HTMLElement {
-  return h(
-    'div',
-    { class: 'swatches' },
-    ...SWATCHES.map((color) =>
-      h('button', {
-        class: 'swatch-cell',
-        type: 'button',
-        title: color,
-        style: { background: color },
-        onClick: (e: MouseEvent) => editor.updateSettings(e.altKey ? { secondaryColor: color } : { color }),
+  let list = loadSwatches();
+  let target = -1;
+  const element = h('div', { class: 'swatches' });
+  const set = (next: Swatch[]) => {
+    list = next;
+    saveSwatches(list);
+    render();
+  };
+  const render = () => {
+    element.replaceChildren(
+      ...list.map((s, i) => {
+        const cell = h('button', {
+          class: 'swatch-cell',
+          type: 'button',
+          title: s.name ? `${s.name} (${s.color})` : s.color,
+          style: { background: s.color },
+          onClick: (e: MouseEvent) => editor.updateSettings(e.altKey ? { secondaryColor: s.color } : { color: s.color }),
+        });
+        cell.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          target = i;
+          showContextMenu(editor.actions, ['swatches.delete', '-', 'swatches.add'], e.clientX, e.clientY);
+        });
+        return cell;
       }),
-    ),
+      h('button', { class: 'swatch-cell swatch-add', type: 'button', title: 'Přidat barvu popředí do vzorníku', onClick: () => editor.actions.run('swatches.add') }, '+'),
+    );
+  };
+  editor.actions.register(
+    {
+      id: 'swatches.add',
+      label: 'Přidat barvu popředí',
+      run: () => {
+        const color = editor.settings.color.toLowerCase();
+        set([...list.filter((s) => s.color.toLowerCase() !== color), { color }]);
+      },
+    },
+    {
+      id: 'swatches.delete',
+      label: 'Smazat barvu',
+      run: () => {
+        if (target >= 0 && target < list.length) set(list.filter((_, i) => i !== target));
+        target = -1;
+      },
+    },
+    {
+      id: 'swatches.load',
+      label: 'Načíst vzorník…',
+      run: async () => {
+        const file = await pickFile('.aco,.ase,.gpl');
+        if (!file) return;
+        let loaded: Swatch[];
+        try {
+          loaded = await readSwatchFile(file);
+        } catch (e) {
+          await showMessage('Načíst vzorník', [(e as Error).message]);
+          return;
+        }
+        if (!loaded.length) {
+          await showMessage('Načíst vzorník', ['Soubor neobsahuje žádné barvy RGB, CMYK, Lab ani šedé.']);
+          return;
+        }
+        const v = await showForm('Načíst vzorník', [
+          { kind: 'note', key: 'n', label: `${file.name}: ${loaded.length} barev.` },
+          {
+            kind: 'select',
+            key: 'mode',
+            label: 'Barvy',
+            value: 'append',
+            options: [
+              { value: 'append', label: 'Přidat ke vzorníku' },
+              { value: 'replace', label: 'Nahradit vzorník' },
+            ],
+          },
+        ]);
+        if (!v) return;
+        set(v.mode === 'replace' ? loaded : [...list, ...loaded]);
+      },
+    },
+    {
+      id: 'swatches.reset',
+      label: 'Obnovit výchozí',
+      run: async () => {
+        if (await confirmDialog('Obnovit výchozí', 'Nahradit vzorník výchozími barvami?')) set(defaultSwatches());
+      },
+    },
   );
+  render();
+  return element;
 }
 
 /** Kanály – zatím jen připravené zobrazení. */

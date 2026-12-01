@@ -732,6 +732,41 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   tažením, klik do textu a psaní na místě kurzoru, úchyt rámečku (přeskládání), výběr tažením, panel z ikony v doku
   (prostrkání, do bloku, odsazení, podtržení, zpět), verzálky, převod bodový ↔ odstavcový, PSD a projekt tam a zpět.
 
+## Verze 0.36 – Drobnosti a připravené ovládání (hotovo)
+
+- Výběrové nástroje: tlačítko *Upřesnit okraj…* v liště napojené na `select.refineEdge`.
+- Guma: `eraserMode` Štětec / Tužka (jako tužka – středy pixelů, bez vyhlazení) / Blok (čtverec 16 px obrazovky
+  = `16 / zoom` px dokumentu, plné krytí, po celé dráze po 1 px, kurzor čtverec).
+- Lupa: výchozí směr v liště (`zoomOut`, kurzor zoom-in / zoom-out), Ruka a Lupa s *Všechny dokumenty* –
+  `Editor.syncViewToAll` dá ostatním záložkám stejný zoom a stejné relativní místo uprostřed okna.
+- Přesun: *Automatický výběr* (nebo Ctrl+klik) – `layerAt` = nejvyšší viditelná vrstva s neprůhledným pixelem (i maska),
+  volba Skupina = nejvyšší skupina; *Transformační úchyty* – rámeček jako u volné transformace (plátno vrstvy / výběr),
+  tažení úchytu spustí `TransformTool.begin` a předá mu stisk; *Vzdálenosti* – `distancesTo` (core/align.ts) k obsahu
+  okolních vrstev a okrajům dokumentu, kreslené během tažení; *Uložit vybrané vrstvy* (`exportLayers` – vrstva / skupina
+  se styly a maskou oříznutá na obsah, PNG nebo ZIP); *Další možnosti zarovnání* (`Editor.alignTo`: auto / plátno /
+  klíčový objekt) a *Uspořádat do mřížky* (`gridOffsets`: ⌈√n⌉ sloupců, buňka podle největší vrstvy, mezera 10 %).
+- Vrstvy: nové vlastnosti `color` (barevný štítek, `LAYER_COLORS`) a `linkGroup` (propojení). `movableSelection`
+  bere i propojené vrstvy (`linkedRoots`), `toggleLink` propojí vybrané / zruší propojení. Projekt (bez změny verze)
+  a PSD (`layerColor`, `linkGroup` – barvy navíc se mapují na nejbližší).
+- Panel Vrstvy: podbarvená buňka oka podle štítku, ikona řetězu u propojených, tlačítko Propojit; nabídka ≡ – filtr
+  (druh + název, řádky bez odsazení), dialog zámků, tři velikosti náhledů (CSS proměnné `--thumb-w/h`, `--row-h`),
+  náhledy podle vrstvy (obsah vrstvy, mezipaměť podle `pixelVersion`) / dokumentu; nastavení v předvolbách.
+  Šachovnice v náhledu oříznutá na obdélník náhledu.
+- core/snapshot.ts: snímky historie – `copyContent` (hluboká kopie vrstev se stejnými id, text, výplň, masky, styly),
+  `RestoreSnapshotCommand` vymění celý obsah dokumentu (rozměry, vrstvy, výběr, vodítka, řezy) jako krok historie;
+  snímky patří záložce (`DocSession.snapshots`). Panel Historie: snímky nad kroky (klik, dvojklik = přejmenovat, ×).
+  `duplicateDocument` – kopie s novými id (rodiče přemapované) nebo jen sloučený obraz (Obraz → Duplikovat…).
+- io/swatches.ts: vzorník v prohlížeči, čtení ACO (verze 1 a 2 se jmény; RGB, HSB, CMYK, Lab, šedá), ASE (RGB, CMYK,
+  Gray, LAB) a GPL; Lab (D50) → sRGB. Panel Vzorník: + na konci, smazání pravým tlačítkem, nabídka (přidat, načíst –
+  přidat / nahradit, obnovit výchozí).
+- Další → O aplikaci (`APP_VERSION`). Build: limit varování velikosti balíku 800 kB (hlavní balík ~500 kB).
+- Testy: mřížka, vzdálenosti, vzorníky (GPL, ACO 1+2, ASE, CMYK, Lab), štítky z PSD. E2e: Upřesnit okraj z lišty,
+  Lupa oddálit, všechny dokumenty, guma Tužka / Blok, automatický výběr (vrstva, skupina, Ctrl+klik, vypnuto),
+  úchyty → volná transformace a zpět, vzdálenosti, zarovnání k plátnu / klíčovému objektu, mřížka, uložení vrstev
+  (PNG, ZIP), propojení (posun obou, odznak, zrušení), štítky a propojení v PSD a projektu, filtr vrstev, náhledy,
+  dialog zámků, snímek (obnovení, zpět, znovu, nedotčený snímek), vzorník (přidat, smazat, GPL, nahradit), duplikát
+  (nezávislý, nové id, jen sloučené), O aplikaci; regrese 0.31–0.35.
+
 ## Plán dalších verzí
 
 Úplný soupis toho, co chybí, rozdělený do fází 0.36–0.60, je v [plan.md](./plan.md) – další fáze vycházejí z něj.

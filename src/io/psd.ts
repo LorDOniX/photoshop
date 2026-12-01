@@ -6,6 +6,7 @@ import type {
   EffectNoiseGradient,
   EffectSolidGradient,
   Layer as PsdLayer,
+  LayerColor as PsdLayerColor,
   LayerEffectBevel,
   LayerEffectGradientOverlay,
   LayerEffectPatternOverlay,
@@ -28,7 +29,7 @@ import { setTextData, textOrigin, textProps, type FontStyle, type TextAlign, typ
 import { createCanvas, get2d } from '../core/canvas';
 import { buildTree, type TreeNode } from '../core/groups';
 import { ImageDocument } from '../core/ImageDocument';
-import { Layer, type BlendMode } from '../core/Layer';
+import { Layer, type BlendMode, type LayerColor } from '../core/Layer';
 import { clipSlices, newSlice, numberedSlices } from '../core/slices';
 import { flattenDocument } from '../render/composite';
 
@@ -427,6 +428,29 @@ export function fontToPsd(family: string, style: FontStyle): string {
   return variant ? `${name}-${variant}` : name;
 }
 
+/** Barevný štítek vrstvy z PSD (barvy, které editor nemá, se nahradí nejbližší). */
+export function layerColorFromPsd(c: PsdLayerColor | undefined): LayerColor {
+  switch (c) {
+    case 'red':
+    case 'orange':
+    case 'yellow':
+    case 'green':
+    case 'blue':
+    case 'violet':
+    case 'gray':
+      return c;
+    case 'seafoam':
+      return 'green';
+    case 'indigo':
+      return 'blue';
+    case 'magenta':
+    case 'fuchsia':
+      return 'violet';
+    default:
+      return 'none';
+  }
+}
+
 /**
  * Upravitelný text editoru → textová data PSD (Photoshop text zobrazí z přiložených pixelů a vykreslí při úpravě).
  * `origin` = začátek účaří prvního řádku, u odstavcového textu levý horní roh rámečku.
@@ -744,6 +768,8 @@ export async function loadPsd(buffer: ArrayBuffer): Promise<PsdImport> {
         clipped: !!p.clipping,
         effects: p.children ? null : effectsFromPsd(p.effects, globalAngle, note),
         fillOpacity: p.children ? 1 : (p.fillOpacity ?? 1),
+        color: layerColorFromPsd(p.layerColor),
+        linkGroup: p.linkGroup && p.linkGroupEnabled !== false ? `psd-link-${p.linkGroup}` : null,
       };
       if (p.children && p.effects && !p.effects.disabled) note('efekty skupiny se nezobrazí');
       if (p.children) {
@@ -845,6 +871,8 @@ export async function loadPsd(buffer: ArrayBuffer): Promise<PsdImport> {
 /** Uloží dokument jako PSD (vrstvy, skupiny, masky, ořezové masky, zámky + sloučený náhled). */
 export async function savePsd(doc: ImageDocument): Promise<Blob> {
   const { writePsdUint8Array } = await import('ag-psd');
+  // Skupiny propojení → čísla 1, 2, … (PSD je ukládá jako číslo).
+  const linkIds = new Map<string, number>();
   const toPsd = (node: TreeNode<Layer>): PsdLayer => {
     const l = node.item;
     const base: PsdLayer = {
@@ -852,7 +880,13 @@ export async function savePsd(doc: ImageDocument): Promise<Blob> {
       hidden: !l.visible,
       opacity: l.opacity,
       protected: { position: l.lockPosition, composite: l.lockPixels, transparency: l.lockTransparency },
+      layerColor: l.color,
     };
+    if (l.linkGroup) {
+      if (!linkIds.has(l.linkGroup)) linkIds.set(l.linkGroup, linkIds.size + 1);
+      base.linkGroup = linkIds.get(l.linkGroup);
+      base.linkGroupEnabled = true;
+    }
     if (l.isGroup) {
       // Skupina 100 % a Normální se u nás skládá průchozí – jako „pass through“ ve Photoshopu.
       const passThrough = l.opacity >= 1 && l.blendMode === 'source-over';

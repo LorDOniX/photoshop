@@ -40,6 +40,7 @@ mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic ned
 | Řez, Výběr řezu (ve skupině s Oříznutím) / smazat vybraný řez / posun po pixelech | C / Delete / šipky (Shift = 10 px) |
 | Režim výběru | Shift = přidat, Alt = odečíst, Shift+Alt = průnik |
 | Posun vybraných pixelů / duplikát / po pixelech | Přesun + tažení ve výběru / Alt + tažení / šipky (Shift = 10 px) |
+| Přesun: vybrat vrstvu pod kurzorem | Ctrl + klik (nebo volba *Automatický výběr*) |
 | Posun obrysu výběru | tažení uvnitř výběru nástrojem výběru, šipky |
 | Upřesnit okraj | `Ctrl+Alt+R` |
 | Volná transformace (Shift = poměr / po 15°, Alt = od středu) | `Ctrl+Alt+T`, Enter / Esc |
@@ -132,7 +133,10 @@ Ctrl+klik na náhled vybere pixely vrstvy. Štětec, guma, plechovka a přechod 
 **Masky:** ikona masky v patičce panelu Vrstvy přidá masku (s výběrem jen vybranou oblast, Alt = opačně), další volby jsou
 v menu Vrstva → Rastrová maska. Při úpravě masky štětec černou skrývá a bílou odkrývá, guma kreslí barvou pozadí.
 Na náhledu masky: Shift+klik = vypnout/zapnout, Ctrl+klik = výběr z masky, pravé tlačítko = menu masky.
-Ve vzorníku klik nastaví barvu popředí, Alt+klik barvu pozadí.
+Ve vzorníku klik nastaví barvu popředí, Alt+klik barvu pozadí, pravé tlačítko barvu smaže; **+** na konci vzorníku
+(i nabídka ≡) přidá barvu popředí. *Načíst vzorník…* přidá nebo nahradí barvy ze souboru Photoshopu (.aco), Adobe
+Swatch Exchange (.ase) nebo GIMP (.gpl) – CMYK a Lab se převedou na RGB. Vzorník si pamatuje prohlížeč,
+*Obnovit výchozí* ho vrátí.
 Plechovka a přechod v režimu úprav masky kreslí do masky jasem barvy (stejně jako štětec). Plechovka umí vyplnit
 i vzorkem (*Výplň: Vzorek*, dlaždice od počátku dokumentu; do masky ne).
 
@@ -206,7 +210,25 @@ sloučit (`Ctrl+E` = Sloučit vrstvy), smazat a posouvat nástrojem Přesun nebo
 u všech vybraných vrstev.
 
 **Zarovnání:** tlačítka v liště nástroje Přesun (a menu Vrstva → Zarovnat / Rozmístit) zarovnávají obsah vybraných vrstev
-– k výběru, je-li nějaký, jinak k sobě navzájem, jedna vrstva k plátnu. *Stejné mezery* potřebují aspoň tři vrstvy.
+– k výběru, je-li nějaký, jinak k sobě navzájem, jedna vrstva k plátnu. *Další možnosti zarovnání* (… v liště) přepnou
+zarovnání *k plátnu* nebo *ke klíčovému objektu* (aktivní vrstva zůstane na místě). *Stejné mezery* potřebují aspoň
+tři vrstvy, *Uspořádat do mřížky* (ikona mřížky) rozloží vybrané vrstvy do sloupců se stejnou buňkou.
+
+**Nástroj Přesun – další volby:** *Automatický výběr* (nebo Ctrl+klik) vybere a posune vrstvu pod kurzorem, s volbou
+*Skupina* její nejvyšší skupinu. *Transformační úchyty* ukážou rámeček vrstvy (výběru) – tažení úchytu spustí volnou
+transformaci (Enter potvrdí a vrátí Přesun). *Vzdálenosti* ukazují během tažení odstup od okolních vrstev a okrajů
+dokumentu. *Uložit vybrané vrstvy* (ikona stažení) uloží každou vybranou vrstvu oříznutou na obsah jako PNG (více vrstev
+v ZIP). **Propojit vrstvy** (ikona řetězu v patičce panelu, menu Vrstva nebo kontextové menu): propojené vrstvy se
+posouvají spolu (myší, šipkami); klik na řetěz u propojené vrstvy propojení zruší. **Barevné štítky** (kontextové menu
+vrstvy → Barva) podbarví buňku s okem. Propojení i štítky se ukládají do projektu i PSD.
+
+**Panel Vrstvy – nabídka ≡:** *Filtr vrstev* (druh – pixelové, úpravy, text, výplně, skupiny, propojené, se štítkem –
+a část názvu), *Zámek vrstev…* (dialog pro vybrané vrstvy), *Zmenšit / Zvětšit náhledy* (tři velikosti) a náhledy
+*podle vrstvy* (oříznuté na obsah) nebo *podle dokumentu*; nastavení náhledů si pamatuje prohlížeč.
+
+**Snímky historie** (nabídka ≡ panelu Historie → *Nový snímek…*): úplná kopie dokumentu nad seznamem kroků. Klik na snímek
+ho obnoví jako nový krok historie (jde vrátit), dvojklik přejmenuje, křížek smaže. **Obraz → Duplikovat…** otevře kopii
+dokumentu v nové záložce (volitelně jen sloučený obraz).
 
 **Ořezová maska** (`Ctrl+Alt+G` nebo Alt+klik na vrstvu v panelu): vrstva je vidět jen tam, kde má pixely vrstva pod ní (základ – v panelu podtržený,
 ořezaná vrstva má šipku). Základem může být i skupina – ořezané vrstvy jsou pak vidět jen na viditelném obsahu skupiny
@@ -235,7 +257,9 @@ ve výběru (bez výběru z celého plátna): tmavé pixely kreslí, bílé a pr
 má nejvýš 500 px, uloží se do knihovny v prohlížeči a štětec ho hned použije ve velikosti tvaru.
 
 **Tužka** kreslí bez vyhlazení (ostré pixely, s tvrdostí pod 100 % měkký okraj po pixelech; *Automatické mazání* = tah začatý na barvě popředí kreslí barvou pozadí).
-**Kouzelná guma** jedním klikem vymaže oblast podobné barvy. **Guma pozadí** maže v kruhu štětce jen barvu podobnou té pod
+**Guma** má *Režim* Štětec (měkce, se špičkou z panelu Štětec), Tužka (ostré pixely) a Blok (čtverec 16 px obrazovky,
+plné krytí). **Lupa** má v liště výchozí směr (přiblížit / oddálit, Alt ho obrátí); Ruka i Lupa s volbou *Všechny
+dokumenty* přenesou zoom a polohu i do ostatních záložek. **Kouzelná guma** jedním klikem vymaže oblast podobné barvy. **Guma pozadí** maže v kruhu štětce jen barvu podobnou té pod
 středem štětce (křížek) – stačí vést střed po pozadí podél okraje objektu. Vzorkování průběžně / jednou (barva na začátku
 tahu) / barva pozadí, omezení souvislé / nesouvislé, tolerance (na okraji tolerance maže jen zčásti) a *Chránit barvu
 popředí*. **Úpravy → Obrys…** obtáhne okraj výběru (bez výběru okraj

@@ -14,12 +14,16 @@ import { EFFECT_KINDS, EFFECT_NAMES, hasActiveEffects } from '../core/effects';
 
 const MB = 1024 * 1024;
 import type { StrokePosition } from '../core/paint/stroke';
+import { LAYER_COLORS } from '../core/Layer';
+import { duplicateDocument } from '../core/snapshot';
+import { flattenDocument } from '../render/composite';
+import { APP_VERSION } from './version';
 import { DEFAULT_TIP } from '../core/paint/brushTip';
 import type { SelectionMask } from '../core/selection/SelectionMask';
-import { exportImage, exportSlices, type ExportFormat } from '../io/export';
+import { exportImage, exportLayers, exportSlices, zipFiles, type ExportFormat } from '../io/export';
 import { baseName, canvasToBlob, downloadBlob, pickFile, pickFiles } from '../io/files';
 import { PROJECT_EXTENSION, saveProject } from '../io/project';
-import { confirmDialog, promptNumber, showForm, showNewDocumentDialog } from '../ui/dialogs';
+import { confirmDialog, promptNumber, showForm, showMessage, showNewDocumentDialog } from '../ui/dialogs';
 import type { TextTool } from '../tools/TextTool';
 import type { TransformTool } from '../tools/TransformTool';
 
@@ -343,6 +347,17 @@ export function registerActions(editor: Editor, app: AppContext): void {
       },
     },
     {
+      id: 'history.snapshot',
+      label: 'Nový snímek…',
+      run: async () => {
+        const v = await showForm('Nový snímek', [
+          { kind: 'note', key: 'n', label: 'Snímek uloží úplnou kopii dokumentu – klik na snímek v panelu Historie ho obnoví.' },
+          { kind: 'text', key: 'name', label: 'Název', value: `Snímek ${editor.session.snapshots.length + 1}`, required: true },
+        ]);
+        if (v) editor.createSnapshot(String(v.name));
+      },
+    },
+    {
       id: 'history.clear',
       label: 'Vymazat historii',
       run: () => editor.clearHistory(),
@@ -482,6 +497,31 @@ export function registerActions(editor: Editor, app: AppContext): void {
       },
     },
     { id: 'image.revealAll', label: 'Odkrýt vše', run: () => editor.revealAll() },
+    {
+      id: 'image.duplicate',
+      label: 'Duplikovat…',
+      run: async () => {
+        const v = await showForm('Duplikovat obraz', [
+          { kind: 'text', key: 'name', label: 'Název', value: `${baseName(editor.session.fileName)} kopie`, required: true },
+          { kind: 'checkbox', key: 'merged', label: 'Jen sloučené vrstvy', value: false },
+        ]);
+        if (!v) return;
+        editor.activeTool?.deactivate?.();
+        editor.openDocument(duplicateDocument(editor.doc, !!v.merged, flattenDocument), String(v.name).trim() || 'kopie');
+      },
+    },
+    {
+      id: 'app.about',
+      label: 'O aplikaci',
+      run: () =>
+        showMessage('O aplikaci', [
+          `PhotoshopTS ${APP_VERSION}`,
+          'Webový editor obrázků v TypeScriptu (Vite, Canvas 2D, Web Workery).',
+          'Vrstvy, masky, výběry, štětce, styly vrstvy, úpravy a filtry, text, PSD a vlastní formát projektu .ptsp.',
+          'Knihovny: ag-psd (PSD), fflate (ZIP), lucide (ikony).',
+          'Online: https://app.makuderovi.cz/photoshop/',
+        ]),
+    },
 
     // ---- Transformace ----
     {
@@ -656,6 +696,38 @@ export function registerActions(editor: Editor, app: AppContext): void {
         ['layer.alignBottom', 'Dolní okraje', 'bottom'],
       ] as const
     ).map(([id, label, kind]): Action => ({ id, label, run: () => editor.alignLayers(kind), isEnabled: hasLayer })),
+    ...(
+      [
+        ['align.toAuto', 'Zarovnat k výběru / vrstvám navzájem', 'auto'],
+        ['align.toCanvas', 'Zarovnat k plátnu', 'canvas'],
+        ['align.toKey', 'Zarovnat ke klíčovému objektu (aktivní vrstva)', 'key'],
+      ] as const
+    ).map(([id, label, to]): Action => ({ id, label, run: () => {
+        editor.alignTo = to;
+      },
+      isChecked: () => editor.alignTo === to })),
+    {
+      id: 'layer.arrangeGrid',
+      label: 'Uspořádat do mřížky',
+      run: () => editor.arrangeGrid(),
+      isEnabled: () => editor.selectedRoots().length >= 2,
+    },
+    {
+      id: 'layer.exportSelected',
+      label: 'Uložit vybrané vrstvy…',
+      isEnabled: hasLayer,
+      run: async () => {
+        const roots = editor.selectedRoots();
+        const files = await exportLayers(
+          roots.map((l) => ({ name: l.name, list: editor.subtree(l) })),
+          editor.doc.width,
+          editor.doc.height,
+        );
+        if (!files.length) return editor.notice('Vybrané vrstvy jsou prázdné – není co uložit.');
+        if (files.length === 1) return downloadBlob(files[0].blob, files[0].name);
+        downloadBlob(await zipFiles(files), `${baseName(editor.session.fileName)}-vrstvy.zip`);
+      },
+    },
     {
       id: 'layer.distributeH',
       label: 'Vodorovně (stejné mezery)',
@@ -699,6 +771,22 @@ export function registerActions(editor: Editor, app: AppContext): void {
       isEnabled: () => editor.selectedRoots().some((l) => hasActiveEffects(l.effects)),
     },
 
+    // ---- Propojení a barevné štítky ----
+    {
+      id: 'layer.link',
+      label: 'Propojit vrstvy',
+      run: () => editor.toggleLink(),
+      isEnabled: () => editor.selectedRoots().length > 1 || !!editor.doc.activeLayer?.linkGroup,
+    },
+    ...LAYER_COLORS.map(
+      (c): Action => ({
+        id: `layer.color.${c.value}`,
+        label: c.label,
+        run: () => editor.setSelectionProps({ color: c.value }, 'Barva vrstvy'),
+        isEnabled: hasLayer,
+        isChecked: () => (editor.doc.activeLayer?.color ?? 'none') === c.value,
+      }),
+    ),
     // ---- Skupiny ----
     { id: 'layer.newGroup', label: 'Skupina', run: () => editor.newGroup() },
     { id: 'layer.group', label: 'Seskupit vrstvy', shortcuts: ['Ctrl+G'], run: () => editor.groupActiveLayer(), isEnabled: hasLayer },

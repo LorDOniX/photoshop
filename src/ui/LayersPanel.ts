@@ -1,18 +1,43 @@
-import { Brush, ChevronDown, CornerLeftDown, ChevronRight, Contrast, Eye, FilePlus, Folder, FolderOpen, Grid2x2, Link2, Lock, Move, SquareDot, Trash2 } from 'lucide';
+import { Brush, ChevronDown, CornerLeftDown, ChevronRight, Contrast, Eye, FilePlus, Folder, FolderOpen, Grid2x2, Link2, Lock, Move, SquareDot, Trash2, X } from 'lucide';
 import { ADJUSTMENT_NAMES, LAYER_ADJUSTMENT_KINDS } from '../core/adjust';
 import type { Editor } from '../core/Editor';
 import { hasActiveEffects } from '../core/effects';
 import { clippingBase, depthOf, isClippingBase, type DropPosition } from '../core/groups';
-import { BLEND_MODES, LOCK_KINDS, type BlendMode, type Layer, type LayerProps, type LockKind } from '../core/Layer';
+import { BLEND_MODES, LAYER_COLORS, LOCK_KINDS, type BlendMode, type Layer, type LayerProps, type LockKind } from '../core/Layer';
+import { showForm } from './dialogs';
 import { drawMaskPreview } from '../core/mask';
 import { iconButton, SliderField, toggleButton } from './controls';
 import { h, rafThrottle } from './dom';
 import { icon } from './icons';
 import { showContextMenu, type MenuItem } from './Menu';
 
-const THUMB_W = 34;
-const THUMB_H = 24;
 const THUMB_SCALE = 2;
+/** Velikosti náhledů (malé / střední / velké): šířka, výška náhledu a výška řádku v CSS px. */
+const THUMB_SIZES = [
+  { w: 34, h: 24, row: 34 },
+  { w: 48, h: 34, row: 44 },
+  { w: 68, h: 48, row: 58 },
+] as const;
+
+/** Filtr vrstev v panelu (nabídka ≡ → Filtr). */
+type LayerFilterKind = 'all' | 'pixel' | 'adjustment' | 'text' | 'fill' | 'group' | 'linked' | 'colored';
+const FILTER_KINDS: Array<{ value: LayerFilterKind; label: string }> = [
+  { value: 'all', label: 'Všechny druhy' },
+  { value: 'pixel', label: 'Pixelové' },
+  { value: 'adjustment', label: 'Vrstvy úprav' },
+  { value: 'text', label: 'Textové' },
+  { value: 'fill', label: 'Výplňové' },
+  { value: 'group', label: 'Skupiny' },
+  { value: 'linked', label: 'Propojené' },
+  { value: 'colored', label: 'S barevným štítkem' },
+];
+
+export interface LayersPanelPrefs {
+  /** 0 = malé, 1 = střední, 2 = velké náhledy. */
+  thumbSize: number;
+  /** Náhled oříznutý na obsah vrstvy (jinak celé plátno dokumentu). */
+  thumbByLayer: boolean;
+}
 
 export class LayersPanel {
   readonly element: HTMLElement;
@@ -25,10 +50,25 @@ export class LayersPanel {
   /** Krytí vybraných vrstev před tažením posuvníku. */
   private opacityBefore: Map<string, Partial<LayerProps>> | null = null;
   private readonly fill: SliderField;
+  private readonly linkButton: HTMLButtonElement;
   private fillBefore: Map<string, Partial<LayerProps>> | null = null;
   private dragId: string | null = null;
   /** Id zobrazených řádků shora dolů (pro výběr rozsahu se Shift). */
   private rowOrder: string[] = [];
+  private prefs: LayersPanelPrefs;
+  /** Filtr vrstev (null = vypnutý). */
+  private filter: { kind: LayerFilterKind; name: string } | null = null;
+  private readonly filterBar: HTMLElement;
+  /** Obdélník obsahu vrstvy pro náhled podle vrstvy (podle verze pixelů). */
+  private readonly boundsCache = new Map<string, { version: number; rect: { x: number; y: number; width: number; height: number } | null }>();
+
+  private get thumbW(): number {
+    return THUMB_SIZES[this.prefs.thumbSize].w;
+  }
+
+  private get thumbH(): number {
+    return THUMB_SIZES[this.prefs.thumbSize].h;
+  }
   /** Tlačítka zámků (platí pro vybrané vrstvy); „vše“ zapne všechny tři zámky. */
   private readonly lockButtons = (
     [
@@ -53,7 +93,23 @@ export class LayersPanel {
     private readonly editor: Editor,
     /** Kontextová menu vrstvy a její masky (pravé tlačítko). */
     private readonly menus: { row: MenuItem[]; mask: MenuItem[] } = { row: [], mask: [] },
+    prefs: Partial<LayersPanelPrefs> = {},
+    /** Uložení nastavení náhledů do předvoleb. */
+    private readonly savePrefs: (p: LayersPanelPrefs) => void = () => {},
   ) {
+    this.prefs = { thumbSize: Math.max(0, Math.min(2, Math.round(prefs.thumbSize ?? 0))), thumbByLayer: !!prefs.thumbByLayer };
+    // Filtr vrstev: druh a část názvu.
+    const kind = h('select', { class: 'opt-select' }, ...FILTER_KINDS.map((k) => h('option', { value: k.value }, k.label))) as HTMLSelectElement;
+    const name = h('input', { type: 'text', class: 'opt-input', placeholder: 'Název…' });
+    const applyFilter = () => {
+      if (this.filter) this.filter = { kind: kind.value as LayerFilterKind, name: name.value.trim().toLowerCase() };
+      this.render();
+    };
+    kind.addEventListener('change', applyFilter);
+    name.addEventListener('input', applyFilter);
+    name.addEventListener('keydown', (e) => e.stopPropagation());
+    this.filterBar = h('div', { class: 'layer-filter' }, kind, name, iconButton(X, 'Vypnout filtr', () => this.toggleFilter()));
+    this.filterBar.style.display = 'none';
     this.blend = h(
       'select',
       { class: 'opt-select blend-select', title: 'Režim prolnutí' },
@@ -110,11 +166,13 @@ export class LayersPanel {
     this.list.addEventListener('mouseleave', () => this.list.classList.remove('alt-clip'));
 
     const run = (action: string) => () => editor.actions.run(action);
-    const todo = (title: string) => `${title} – připravujeme`;
+    this.linkButton = iconButton(Link2, 'Propojit vybrané vrstvy (posouvají se spolu)', run('layer.link'));
+    this.registerActions();
 
     this.element = h(
       'div',
       { class: 'layers-panel' },
+      this.filterBar,
       h('div', { class: 'layer-controls' }, this.blend, this.opacity.element),
       h(
         'div',
@@ -128,7 +186,7 @@ export class LayersPanel {
       h(
         'footer',
         { class: 'panel-footer' },
-        iconButton(Link2, todo('Propojit vrstvy')),
+        this.linkButton,
         h('button', { class: 'icon-btn fx-btn', type: 'button', title: 'Styl vrstvy (stín, záře, tah, překrytí…)', onClick: () => editor.actions.run('layer.style') }, 'eff'),
         iconButton(SquareDot, 'Přidat masku vrstvy (z výběru, je-li nějaký; Alt = skrýt)', (e) =>
           editor.actions.run(editor.doc.selection ? (e.altKey ? 'mask.hideSelection' : 'mask.revealSelection') : e.altKey ? 'mask.hideAll' : 'mask.revealAll'),
@@ -182,6 +240,14 @@ export class LayersPanel {
       button.disabled = !active;
     }
 
+    const linked = !!active && this.editor.isLinked(active);
+    this.linkButton.classList.toggle('active', linked);
+    this.linkButton.title = linked ? 'Zrušit propojení vrstvy' : 'Propojit vybrané vrstvy (posouvají se spolu)';
+    const size = THUMB_SIZES[this.prefs.thumbSize];
+    this.element.style.setProperty('--thumb-w', `${size.w}px`);
+    this.element.style.setProperty('--thumb-h', `${size.h}px`);
+    this.element.style.setProperty('--row-h', `${size.row}px`);
+
     this.thumbs.clear();
     this.maskThumbs.clear();
     // Shora dolů; vrstvy ve sbalené skupině se nezobrazují.
@@ -195,10 +261,92 @@ export class LayersPanel {
       }
       return false;
     };
-    const shown = [...doc.layers].reverse().filter((layer) => !hiddenByCollapse(layer));
+    // S filtrem se ukážou jen vyhovující vrstvy bez odsazení (sbalení skupin se nebere v úvahu).
+    const f = this.filter;
+    const shown = [...doc.layers].reverse().filter((layer) => (f ? this.matchesFilter(layer, f) : !hiddenByCollapse(layer)));
     this.rowOrder = shown.map((l) => l.id);
-    const rows = shown.map((layer) => this.renderRow(layer, layer.id === doc.activeLayerId, depthOf(doc.layers, layer.id)));
+    const rows = shown.map((layer) => this.renderRow(layer, layer.id === doc.activeLayerId, f ? 0 : depthOf(doc.layers, layer.id)));
+    if (f && !rows.length) rows.push(h('div', { class: 'muted note layer-filter-empty' }, 'Žádná vrstva neodpovídá filtru.'));
     this.list.replaceChildren(...rows);
+  }
+
+  private matchesFilter(layer: Layer, f: { kind: LayerFilterKind; name: string }): boolean {
+    if (f.name && !layer.name.toLowerCase().includes(f.name)) return false;
+    switch (f.kind) {
+      case 'pixel':
+        return !layer.isGroup && !layer.adjustment && !layer.text && !layer.fill;
+      case 'adjustment':
+        return !!layer.adjustment;
+      case 'text':
+        return !!layer.text;
+      case 'fill':
+        return !!layer.fill;
+      case 'group':
+        return layer.isGroup;
+      case 'linked':
+        return this.editor.isLinked(layer);
+      case 'colored':
+        return layer.color !== 'none';
+      default:
+        return true;
+    }
+  }
+
+  private toggleFilter(): void {
+    if (this.filter) this.filter = null;
+    else {
+      const [kind, name] = [...this.filterBar.querySelectorAll('select, input')] as [HTMLSelectElement, HTMLInputElement];
+      this.filter = { kind: kind.value as LayerFilterKind, name: name.value.trim().toLowerCase() };
+      queueMicrotask(() => name.focus());
+    }
+    this.filterBar.style.display = this.filter ? '' : 'none';
+    this.render();
+  }
+
+  /** Akce nabídky ≡ panelu: filtr, zámky, velikost a výřez náhledů. */
+  private registerActions(): void {
+    const { editor } = this;
+    const setPrefs = (patch: Partial<LayersPanelPrefs>) => {
+      this.prefs = { ...this.prefs, ...patch };
+      this.savePrefs(this.prefs);
+      this.render();
+    };
+    editor.actions.register(
+      { id: 'layers.filter', label: 'Filtr vrstev', run: () => this.toggleFilter(), isChecked: () => this.filter !== null },
+      {
+        id: 'layers.locks',
+        label: 'Zámek vrstev…',
+        isEnabled: () => !!editor.doc.activeLayer,
+        run: async () => {
+          const l = editor.doc.activeLayer;
+          if (!l) return;
+          const v = await showForm('Zámek vrstev', [
+            { kind: 'note', key: 'n', label: `Platí pro vybrané vrstvy (${editor.selectedRoots().length}).` },
+            { kind: 'checkbox', key: 'lockTransparency', label: 'Průhledné pixely', value: l.lockTransparency },
+            { kind: 'checkbox', key: 'lockPixels', label: 'Obrazové pixely', value: l.lockPixels },
+            { kind: 'checkbox', key: 'lockPosition', label: 'Pozice', value: l.lockPosition },
+          ]);
+          if (!v) return;
+          editor.setLocks({ lockTransparency: !!v.lockTransparency, lockPixels: !!v.lockPixels, lockPosition: !!v.lockPosition }, 'Zámek vrstev');
+        },
+      },
+      { id: 'layers.thumbsSmaller', label: 'Zmenšit náhledy', run: () => setPrefs({ thumbSize: this.prefs.thumbSize - 1 }), isEnabled: () => this.prefs.thumbSize > 0 },
+      { id: 'layers.thumbsLarger', label: 'Zvětšit náhledy', run: () => setPrefs({ thumbSize: this.prefs.thumbSize + 1 }), isEnabled: () => this.prefs.thumbSize < 2 },
+      { id: 'layers.thumbsByLayer', label: 'Náhledy podle vrstvy', run: () => setPrefs({ thumbByLayer: true }), isChecked: () => this.prefs.thumbByLayer },
+      { id: 'layers.thumbsByDocument', label: 'Náhledy podle dokumentu', run: () => setPrefs({ thumbByLayer: false }), isChecked: () => !this.prefs.thumbByLayer },
+    );
+  }
+
+  /** Obdélník náhledu: celé plátno dokumentu, nebo (náhledy podle vrstvy) obsah vrstvy. */
+  private thumbFrame(layer: Layer): { x: number; y: number; width: number; height: number } {
+    const doc = this.editor.doc;
+    const whole = { x: 0, y: 0, width: doc.width, height: doc.height };
+    if (!this.prefs.thumbByLayer || layer.isGroup) return whole;
+    const cached = this.boundsCache.get(layer.id);
+    if (cached && cached.version === layer.pixelVersion) return cached.rect ?? whole;
+    const rect = this.editor.contentBounds(layer);
+    this.boundsCache.set(layer.id, { version: layer.pixelVersion, rect });
+    return rect ?? whole;
   }
 
   private renderRow(layer: Layer, active: boolean, depth: number): HTMLElement {
@@ -207,8 +355,8 @@ export class LayersPanel {
     const targeted = active ? (editor.maskTarget ? 'mask' : 'pixels') : null;
     const thumb = h('canvas', {
       class: `thumb${targeted === 'pixels' && layer.mask ? ' targeted' : ''}`,
-      width: THUMB_W * THUMB_SCALE,
-      height: THUMB_H * THUMB_SCALE,
+      width: this.thumbW * THUMB_SCALE,
+      height: this.thumbH * THUMB_SCALE,
       title: 'Klik = upravovat pixely, Ctrl+klik = vybrat pixely vrstvy',
     });
     thumb.addEventListener('click', (e) => {
@@ -252,6 +400,7 @@ export class LayersPanel {
       },
       layer.visible ? icon(Eye, 15) : null,
     );
+    this.paintLabel(eye, layer);
 
     const base = isClippingBase(editor.doc.layers, layer.id);
     const name = h('span', { class: `layer-name${base ? ' clip-base' : ''}`, title: 'Dvojklikem přejmenujete' }, layer.name);
@@ -292,11 +441,26 @@ export class LayersPanel {
             'fx',
           )
         : null,
+      this.linkBadge(layer),
       this.lockBadge(layer),
     );
 
     this.attachRowEvents(row, layer);
     return row;
+  }
+
+  /** Barevný štítek vrstvy – podbarvení buňky s okem (jako ve Photoshopu). */
+  private paintLabel(eye: HTMLElement, layer: Layer): void {
+    const css = LAYER_COLORS.find((c) => c.value === layer.color)?.css;
+    if (css) {
+      eye.style.background = css;
+      eye.title += ` (štítek: ${LAYER_COLORS.find((c) => c.value === layer.color)!.label.toLowerCase()})`;
+    }
+  }
+
+  /** Ikona řetězu u propojené vrstvy. */
+  private linkBadge(layer: Layer): HTMLElement | null {
+    return this.editor.isLinked(layer) ? h('span', { class: 'link-badge', title: 'Propojená vrstva' }, icon(Link2, 12)) : null;
   }
 
   /** Náhled masky vrstvy nebo skupiny (null = bez masky): klik = upravovat masku, Shift = zapnout/vypnout, Ctrl = výběr. */
@@ -305,8 +469,8 @@ export class LayersPanel {
     const { editor } = this;
     const thumb = h('canvas', {
       class: `thumb mask-thumb${targeted ? ' targeted' : ''}${layer.maskEnabled ? '' : ' mask-off'}`,
-      width: THUMB_W * THUMB_SCALE,
-      height: THUMB_H * THUMB_SCALE,
+      width: this.thumbW * THUMB_SCALE,
+      height: this.thumbH * THUMB_SCALE,
       title: `Maska ${layer.isGroup ? 'skupiny' : 'vrstvy'} – klik = upravovat masku, Shift+klik = zapnout/vypnout, Ctrl+klik = výběr z masky`,
     });
     thumb.addEventListener('click', (e) => {
@@ -344,6 +508,7 @@ export class LayersPanel {
       },
       layer.visible ? icon(Eye, 15) : null,
     );
+    this.paintLabel(eye, layer);
     const toggle = h(
       'button',
       {
@@ -379,6 +544,7 @@ export class LayersPanel {
       this.maskThumb(layer, active && editor.maskTarget),
       name,
       layer.opacity < 1 ? h('span', { class: 'badge' }, `${Math.round(layer.opacity * 100)} %`) : null,
+      this.linkBadge(layer),
       this.lockBadge(layer),
     );
     this.attachRowEvents(row, layer);
@@ -512,15 +678,15 @@ export class LayersPanel {
 
   /** Umístění vrstvy v náhledu (náhled zobrazuje celé plátno dokumentu). */
   private thumbGeometry(layer: Layer) {
-    const { width, height } = this.editor.doc;
-    const tw = THUMB_W * THUMB_SCALE;
-    const th = THUMB_H * THUMB_SCALE;
-    const scale = Math.min(tw / width, th / height);
-    const w = width * scale;
-    const hgt = height * scale;
+    const frame = this.thumbFrame(layer);
+    const tw = this.thumbW * THUMB_SCALE;
+    const th = this.thumbH * THUMB_SCALE;
+    const scale = Math.min(tw / frame.width, th / frame.height);
+    const w = frame.width * scale;
+    const hgt = frame.height * scale;
     const ox = (tw - w) / 2;
     const oy = (th - hgt) / 2;
-    return { tw, th, scale, w, hgt, ox, oy, lx: ox + layer.x * scale, ly: oy + layer.y * scale };
+    return { tw, th, scale, w, hgt, ox, oy, lx: ox + (layer.x - frame.x) * scale, ly: oy + (layer.y - frame.y) * scale };
   }
 
   /** Náhled masky: bílá = odkryto, černá = skryto (mimo vrstvu šedě). */
@@ -555,8 +721,8 @@ export class LayersPanel {
     if (!ctx) return;
     if (layer.adjustment) {
       // Ikona vrstvy úprav: půlkruh černá / bílá.
-      const tw = THUMB_W * THUMB_SCALE;
-      const th = THUMB_H * THUMB_SCALE;
+      const tw = this.thumbW * THUMB_SCALE;
+      const th = this.thumbH * THUMB_SCALE;
       const r = th * 0.36;
       ctx.clearRect(0, 0, tw, th);
       ctx.fillStyle = '#d9d9d9';
@@ -577,8 +743,8 @@ export class LayersPanel {
       return;
     }
     if (layer.text) {
-      const tw = THUMB_W * THUMB_SCALE;
-      const th = THUMB_H * THUMB_SCALE;
+      const tw = this.thumbW * THUMB_SCALE;
+      const th = this.thumbH * THUMB_SCALE;
       ctx.clearRect(0, 0, tw, th);
       ctx.fillStyle = '#d9d9d9';
       ctx.fillRect(tw / 2 - th / 2, 0, th, th);
@@ -589,15 +755,13 @@ export class LayersPanel {
       ctx.fillText('T', tw / 2, th / 2 + 1);
       return;
     }
-    const { width, height } = this.editor.doc;
-    const tw = THUMB_W * THUMB_SCALE;
-    const th = THUMB_H * THUMB_SCALE;
-    const scale = Math.min(tw / width, th / height);
-    const w = width * scale;
-    const hgt = height * scale;
-    const ox = (tw - w) / 2;
-    const oy = (th - hgt) / 2;
+    const { tw, th, scale, w, hgt, ox, oy, lx, ly } = this.thumbGeometry(layer);
     ctx.clearRect(0, 0, tw, th);
+    // Šachovnice průhlednosti jen v obdélníku náhledu (poslední buňka se ořízne).
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ox, oy, w, hgt);
+    ctx.clip();
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(ox, oy, w, hgt);
     ctx.fillStyle = '#d0d0d0';
@@ -605,12 +769,8 @@ export class LayersPanel {
     for (let y = 0; y < hgt; y += cell) {
       for (let x = (Math.floor(y / cell) % 2) * cell; x < w; x += cell * 2) ctx.fillRect(ox + x, oy + y, cell, cell);
     }
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(ox, oy, w, hgt);
-    ctx.clip();
     ctx.imageSmoothingQuality = 'medium';
-    ctx.drawImage(layer.canvas, ox + layer.x * scale, oy + layer.y * scale, layer.width * scale, layer.height * scale);
+    ctx.drawImage(layer.canvas, lx, ly, layer.width * scale, layer.height * scale);
     ctx.restore();
   }
 }

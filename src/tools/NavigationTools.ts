@@ -12,7 +12,7 @@ function viewOptions(editor: Editor, extra: Node[] = []): ToolOptionsUI {
       ...extra,
       textButton('Pixel na pixel', () => editor.actions.run('view.actual')),
       textButton('Přizpůsobit oknu', () => editor.actions.run('view.fit')),
-      checkbox('Všechny dokumenty'),
+      checkbox('Všechny dokumenty', editor.viewAllDocuments, (v) => (editor.viewAllDocuments = v)),
     ),
   };
 }
@@ -39,6 +39,7 @@ export class HandTool implements Tool {
   }
 
   pointerUp(): void {
+    if (this.last) this.editor.syncViewToAll();
     this.last = null;
   }
 
@@ -52,21 +53,36 @@ export class ZoomTool implements Tool {
   readonly name = 'Lupa';
   readonly icon = ZoomIn;
   readonly shortcut = 'Z';
-  readonly cursor = 'zoom-in';
+
+  /** Výchozí směr klikání (Alt / pravé tlačítko ho obrátí). */
+  zoomOut = false;
 
   constructor(private readonly editor: Editor) {}
 
+  get cursor(): string {
+    return this.zoomOut ? 'zoom-out' : 'zoom-in';
+  }
+
   pointerDown(p: ToolPointer): void {
-    this.editor.viewport.stepZoom(p.altKey || p.button === 2 ? -1 : 1, p.screenX, p.screenY);
+    const out = this.zoomOut !== (p.altKey || p.button === 2);
+    this.editor.viewport.stepZoom(out ? -1 : 1, p.screenX, p.screenY);
     this.editor.notifyView();
+    this.editor.syncViewToAll();
   }
 
   createOptions(): ToolOptionsUI {
     return viewOptions(this.editor, [
-      segmented([
-        { icon: ZoomIn, title: 'Přiblížit' },
-        { icon: ZoomOut, title: 'Oddálit (Alt)' },
-      ]),
+      segmented(
+        [
+          { icon: ZoomIn, title: 'Přiblížit (Alt = oddálit)' },
+          { icon: ZoomOut, title: 'Oddálit (Alt = přiblížit)' },
+        ],
+        this.zoomOut ? 1 : 0,
+        (i) => {
+          this.zoomOut = i === 1;
+          this.editor.notifyView();
+        },
+      ),
     ]);
   }
 }

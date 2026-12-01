@@ -223,7 +223,7 @@ const historyGroup = new TabbedPanel(editor.actions, [
 const brushPanel = new BrushPanel(editor);
 const textPanel = new TextPanel(editor, textTool);
 const layersGroup = new TabbedPanel(editor.actions, [
-  { id: 'layers', title: 'Vrstvy', element: new LayersPanel(editor, { row: menus.layerContext, mask: menus.maskContext }).element, menu: menus.panels.layers },
+  { id: 'layers', title: 'Vrstvy', element: new LayersPanel(editor, { row: menus.layerContext, mask: menus.maskContext }, prefs.layersPanel, (p) => savePreferences({ layersPanel: p })).element, menu: menus.panels.layers },
   { id: 'channels', title: 'Kanály', element: createChannelsPanel(), menu: menus.panels.channels },
   { id: 'paths', title: 'Cesty', element: createPathsPanel(), menu: menus.panels.paths },
   { id: 'brush', title: 'Štětec', element: brushPanel.element, menu: menus.panels.brush, onShow: () => brushPanel.update() },

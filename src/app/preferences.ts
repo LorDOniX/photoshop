@@ -6,6 +6,7 @@
 import type { ViewOptions } from '../core/Editor';
 import type { GridSettings } from '../core/guides';
 import type { BrushTip } from '../core/paint/brushTip';
+import type { LayersPanelPrefs } from '../ui/LayersPanel';
 
 const KEY = 'photoshop-ts:preferences';
 
@@ -18,6 +19,8 @@ export interface Preferences {
   grid?: Partial<GridSettings>;
   /** Tvar a dynamika štětce (panel Štětec). */
   brushTip?: Partial<BrushTip>;
+  /** Panel Vrstvy: velikost náhledů a náhledy podle vrstvy. */
+  layersPanel?: Partial<LayersPanelPrefs>;
 }
 
 export function loadPreferences(): Preferences {

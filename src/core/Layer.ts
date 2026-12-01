@@ -72,7 +72,25 @@ export interface LayerProps {
    * a render/composite.ts.
    */
   adjustment: Adjustment | null;
+  /** Barevný štítek v panelu Vrstvy (jen organizace, na obraz nemá vliv). */
+  color: LayerColor;
+  /** Propojení: vrstvy se stejným id skupiny propojení se posouvají spolu (null = nepropojená). */
+  linkGroup: string | null;
 }
+
+/** Barevné štítky vrstev (jako ve Photoshopu). */
+export const LAYER_COLORS = [
+  { value: 'none', label: 'Žádná', css: '' },
+  { value: 'red', label: 'Červená', css: '#b23b3b' },
+  { value: 'orange', label: 'Oranžová', css: '#b8702a' },
+  { value: 'yellow', label: 'Žlutá', css: '#a89a2c' },
+  { value: 'green', label: 'Zelená', css: '#4c8a3f' },
+  { value: 'blue', label: 'Modrá', css: '#3c6aa8' },
+  { value: 'violet', label: 'Fialová', css: '#7650a6' },
+  { value: 'gray', label: 'Šedá', css: '#6c6c6c' },
+] as const;
+
+export type LayerColor = (typeof LAYER_COLORS)[number]['value'];
 
 export type LockKind = 'lockTransparency' | 'lockPixels' | 'lockPosition';
 export const LOCK_KINDS: readonly LockKind[] = ['lockTransparency', 'lockPixels', 'lockPosition'];
@@ -107,6 +125,8 @@ export class Layer implements LayerProps {
   clipped = false;
   effects: LayerEffects | null = null;
   adjustment: Adjustment | null = null;
+  color: LayerColor = 'none';
+  linkGroup: string | null = null;
   /** Počítadlo změn pixelů (ImageDocument.notifyPixels) – cache efektů pozná, že je má přepočítat. */
   pixelVersion = 0;
   canvas: HTMLCanvasElement;
@@ -158,8 +178,8 @@ export class Layer implements LayerProps {
   }
 
   getProps(): LayerProps {
-    const { name, visible, opacity, fillOpacity, blendMode, x, y, maskEnabled, lockTransparency, lockPixels, lockPosition, clipped, effects, adjustment } = this;
-    return { name, visible, opacity, fillOpacity, blendMode, x, y, maskEnabled, lockTransparency, lockPixels, lockPosition, clipped, effects, adjustment };
+    const { name, visible, opacity, fillOpacity, blendMode, x, y, maskEnabled, lockTransparency, lockPixels, lockPosition, clipped, effects, adjustment, color, linkGroup } = this;
+    return { name, visible, opacity, fillOpacity, blendMode, x, y, maskEnabled, lockTransparency, lockPixels, lockPosition, clipped, effects, adjustment, color, linkGroup };
   }
 
   setProps(props: Partial<LayerProps>): void {
