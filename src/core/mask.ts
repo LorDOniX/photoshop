@@ -1,5 +1,4 @@
 import { createCanvas, get2d } from './canvas';
-import type { Layer } from './Layer';
 import { maskToCanvas } from './selection/raster';
 import type { SelectionMask } from './selection/SelectionMask';
 
@@ -58,20 +57,20 @@ export function paintMaskValue(
   ctx.restore();
 }
 
-/** Maska z výběru (v souřadnicích vrstvy); `invert` = skrýt výběr. */
-export function maskFromSelection(selection: SelectionMask, layer: Layer, invert: boolean): HTMLCanvasElement {
-  const mask = createMask(layer.width, layer.height, invert ? 1 : 0);
+/** Maska z výběru pro obdélník masky `rect` (poloha a velikost v dokumentu); `invert` = skrýt výběr. */
+export function maskFromSelection(selection: SelectionMask, rect: { x: number; y: number; width: number; height: number }, invert: boolean): HTMLCanvasElement {
+  const mask = createMask(rect.width, rect.height, invert ? 1 : 0);
   const ctx = get2d(mask);
   ctx.globalCompositeOperation = invert ? 'destination-out' : 'source-over';
-  ctx.drawImage(maskToCanvas(selection), -layer.x, -layer.y);
+  ctx.drawImage(maskToCanvas(selection), -rect.x, -rect.y);
   return mask;
 }
 
-/** Maska z průhlednosti vrstvy (neprůhledné pixely = odkryto). */
-export function maskFromAlpha(layer: Layer): HTMLCanvasElement {
-  const mask = createCanvas(layer.width, layer.height);
+/** Maska z průhlednosti obrazu `source` (neprůhledné pixely = odkryto) – vrstva, nebo složený obsah skupiny. */
+export function maskFromAlpha(source: HTMLCanvasElement): HTMLCanvasElement {
+  const mask = createCanvas(source.width, source.height);
   const ctx = get2d(mask);
-  ctx.drawImage(layer.canvas, 0, 0);
+  ctx.drawImage(source, 0, 0);
   ctx.globalCompositeOperation = 'source-in';
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, mask.width, mask.height);

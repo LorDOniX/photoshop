@@ -237,32 +237,7 @@ export class LayersPanel {
     this.thumbs.set(layer.id, thumb);
     this.drawThumb(layer, thumb);
 
-    let maskThumb: HTMLCanvasElement | null = null;
-    if (layer.mask) {
-      maskThumb = h('canvas', {
-        class: `thumb mask-thumb${targeted === 'mask' ? ' targeted' : ''}${layer.maskEnabled ? '' : ' mask-off'}`,
-        width: THUMB_W * THUMB_SCALE,
-        height: THUMB_H * THUMB_SCALE,
-        title: 'Maska vrstvy – klik = upravovat masku, Shift+klik = zapnout/vypnout, Ctrl+klik = výběr z masky',
-      });
-      const wrap = maskThumb;
-      wrap.addEventListener('click', (e) => {
-        e.stopPropagation();
-        editor.doc.setActive(layer.id);
-        if (e.ctrlKey || e.metaKey) editor.selectionFromMask(layer.id);
-        else if (e.shiftKey) editor.toggleMask();
-        else editor.setMaskTarget(true);
-      });
-      wrap.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        editor.doc.setActive(layer.id);
-        editor.setMaskTarget(true);
-        if (this.menus.mask.length) showContextMenu(editor.actions, this.menus.mask, e.clientX, e.clientY);
-      });
-      this.maskThumbs.set(layer.id, maskThumb);
-      this.drawMaskThumb(layer, maskThumb);
-    }
+    const maskThumb = this.maskThumb(layer, targeted === 'mask');
 
     const eye = h(
       'button',
@@ -324,7 +299,36 @@ export class LayersPanel {
     return row;
   }
 
-  /** Řádek skupiny: šipka sbalení, ikona složky, název. */
+  /** Náhled masky vrstvy nebo skupiny (null = bez masky): klik = upravovat masku, Shift = zapnout/vypnout, Ctrl = výběr. */
+  private maskThumb(layer: Layer, targeted: boolean): HTMLCanvasElement | null {
+    if (!layer.mask) return null;
+    const { editor } = this;
+    const thumb = h('canvas', {
+      class: `thumb mask-thumb${targeted ? ' targeted' : ''}${layer.maskEnabled ? '' : ' mask-off'}`,
+      width: THUMB_W * THUMB_SCALE,
+      height: THUMB_H * THUMB_SCALE,
+      title: `Maska ${layer.isGroup ? 'skupiny' : 'vrstvy'} – klik = upravovat masku, Shift+klik = zapnout/vypnout, Ctrl+klik = výběr z masky`,
+    });
+    thumb.addEventListener('click', (e) => {
+      e.stopPropagation();
+      editor.doc.setActive(layer.id);
+      if (e.ctrlKey || e.metaKey) editor.selectionFromMask(layer.id);
+      else if (e.shiftKey) editor.toggleMask();
+      else editor.setMaskTarget(true);
+    });
+    thumb.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      editor.doc.setActive(layer.id);
+      editor.setMaskTarget(true);
+      if (this.menus.mask.length) showContextMenu(editor.actions, this.menus.mask, e.clientX, e.clientY);
+    });
+    this.maskThumbs.set(layer.id, thumb);
+    this.drawMaskThumb(layer, thumb);
+    return thumb;
+  }
+
+  /** Řádek skupiny: šipka sbalení, ikona složky, náhled masky (má-li ji), název. */
   private renderGroupRow(layer: Layer, active: boolean, depth: number): HTMLElement {
     const { editor } = this;
     const eye = h(
@@ -359,7 +363,7 @@ export class LayersPanel {
       e.stopPropagation();
       editor.selectLayerPixels(layer.id);
     });
-    const name = h('span', { class: 'layer-name', title: 'Dvojklikem přejmenujete' }, layer.name);
+    const name = h('span', { class: `layer-name${isClippingBase(editor.doc.layers, layer.id) ? ' clip-base' : ''}`, title: 'Dvojklikem přejmenujete' }, layer.name);
     name.addEventListener('dblclick', () => this.startRename(layer, name));
     const row = h(
       'div',
@@ -372,6 +376,7 @@ export class LayersPanel {
       h('span', { class: 'layer-indent', style: { width: `${depth * 16}px` } }),
       toggle,
       folder,
+      this.maskThumb(layer, active && editor.maskTarget),
       name,
       layer.opacity < 1 ? h('span', { class: 'badge' }, `${Math.round(layer.opacity * 100)} %`) : null,
       this.lockBadge(layer),
@@ -530,7 +535,7 @@ export class LayersPanel {
     ctx.beginPath();
     ctx.rect(g.ox, g.oy, g.w, g.hgt);
     ctx.clip();
-    drawMaskPreview(ctx, layer.mask, g.lx, g.ly, layer.width * g.scale, layer.height * g.scale);
+    drawMaskPreview(ctx, layer.mask, g.lx, g.ly, layer.mask.width * g.scale, layer.mask.height * g.scale);
     ctx.restore();
     if (!layer.maskEnabled) {
       ctx.strokeStyle = '#e53935';

@@ -17,8 +17,16 @@ import { refitMask, renderText } from './text';
 
 function mapLayers(doc: ImageDocument, fn: (s: LayerState) => LayerState): Map<string, LayerState> {
   const out = new Map<string, LayerState>();
-  // Záhlaví skupin nemají pixely – zůstávají beze změny.
-  for (const l of doc.layers) if (!l.isGroup) out.set(l.id, fn({ canvas: l.canvas, mask: l.mask, x: l.x, y: l.y }));
+  for (const l of doc.layers) {
+    if (!l.isGroup) {
+      out.set(l.id, fn({ canvas: l.canvas, mask: l.mask, x: l.x, y: l.y }));
+      continue;
+    }
+    // Záhlaví skupiny nemá pixely; maska skupiny (vlastní velikost i poloha) se přepočítá jako plátno vrstvy.
+    if (!l.mask) continue;
+    const s = fn({ canvas: l.mask, mask: null, x: l.x, y: l.y });
+    out.set(l.id, { canvas: l.canvas, mask: s.canvas, x: s.x, y: s.y });
+  }
   return out;
 }
 

@@ -274,7 +274,10 @@ export const FILTER_MENU: Array<[string, FilterKind[]]> = [
 export function filterActions(editor: Editor): Action[] {
   const canFilter = () => {
     const l = editor.doc.activeLayer;
-    return !!l && !l.isGroup && (!l.adjustment || !!l.mask);
+    if (!l) return false;
+    // U skupiny jen její maska (cíl „maska“).
+    if (l.isGroup) return editor.maskTarget && !!l.mask;
+    return !l.adjustment || !!l.mask;
   };
   const kinds = FILTER_MENU.flatMap(([, k]) => k);
   return [

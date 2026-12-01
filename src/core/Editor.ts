@@ -558,6 +558,7 @@ export class Editor extends Emitter<EditorEvents> {
       const l = node.item;
       const name = root ? `${l.name} kopie` : l.name;
       const copy = l.isGroup ? new Layer(1, 1, { ...l.getProps(), name, group: true }) : l.duplicate();
+      if (l.isGroup && l.mask) copy.mask = cloneCanvas(l.mask);
       if (!l.isGroup) copy.name = name;
       copy.collapsed = l.collapsed;
       return { item: copy, children: node.children.map((c) => cloneNode(c, false)) };
@@ -631,9 +632,9 @@ export class Editor extends Emitter<EditorEvents> {
     return loc ? subtreeItems(loc.node) : [layer];
   }
 
-  /** Vrstvy, které se posouvají spolu s vrstvou (u skupiny všechny její vrstvy s pixely). */
+  /** Vrstvy, které se posouvají spolu s vrstvou (u skupiny všechny její vrstvy s pixely a masky skupin). */
   movableLayers(layer: Layer): Layer[] {
-    return this.subtree(layer).filter((l) => !l.isGroup);
+    return this.subtree(layer).filter((l) => !l.isGroup || !!l.mask);
   }
 
   /** Vrstvy, které posouvá nástroj Přesun: všechny vybrané (i obsah vybraných skupin) kromě zamčených. */
@@ -679,7 +680,7 @@ export class Editor extends Emitter<EditorEvents> {
   contentBounds(layer: Layer): Rect | null {
     let rect: Rect | null = null;
     for (const l of this.movableLayers(layer)) {
-      if (!l.visible) continue;
+      if (!l.visible || l.isGroup) continue;
       const b = alphaBounds(l.ctx.getImageData(0, 0, l.width, l.height).data, l.width, l.height);
       if (b) rect = unionRect(rect, { x: b.x + l.x, y: b.y + l.y, width: b.width, height: b.height });
     }
@@ -740,13 +741,13 @@ export class Editor extends Emitter<EditorEvents> {
     this.moveRoots(roots, distributeOffsets(rects, axis), axis === 'h' ? 'Rozmístit vodorovně' : 'Rozmístit svisle');
   }
 
-  /** Ořezovou masku lze vytvořit (vrstva má pod sebou sourozence) nebo uvolnit. */
+  /** Ořezovou masku lze vytvořit (vrstva má pod sebou sourozence – vrstvu nebo skupinu) nebo uvolnit. */
   canToggleClipping(): boolean {
     const active = this.doc.activeLayer;
     if (!active || active.isGroup) return false;
     if (active.clipped) return true;
     const below = this.doc.layers[this.doc.indexOf(active.id) - 1];
-    return !!below && below.parentId === active.parentId && !below.isGroup;
+    return !!below && below.parentId === active.parentId;
   }
 
   /** Ctrl+Alt+G: vybrané vrstvy ořízne do vrstvy pod nimi, nebo ořezovou masku uvolní. */
@@ -768,7 +769,7 @@ export class Editor extends Emitter<EditorEvents> {
     const layer = this.doc.getLayer(id);
     if (!layer || layer.isGroup) return false;
     const below = this.doc.layers[this.doc.indexOf(id) - 1];
-    if (!layer.clipped && (!below || below.parentId !== layer.parentId || below.isGroup)) return false;
+    if (!layer.clipped && (!below || below.parentId !== layer.parentId)) return false;
     const on = !layer.clipped;
     this.execute(new SetLayerPropsCommand(this.doc, id, { clipped: !on }, { clipped: on }, on ? 'Vytvořit ořezovou masku' : 'Uvolnit ořezovou masku'));
     return true;
@@ -1315,8 +1316,9 @@ export class Editor extends Emitter<EditorEvents> {
   /** Aktuální cíl úprav (pixely aktivní vrstvy nebo její maska). */
   paintTarget(): PaintTarget | null {
     const layer = this.doc.activeLayer;
-    // Skupina nemá vlastní pixely.
-    if (!layer || layer.isGroup) return null;
+    if (!layer) return null;
+    // Skupina nemá vlastní pixely – upravovat jde jen její masku.
+    if (layer.isGroup) return this.maskTarget && layer.mask ? { layer, canvas: layer.mask, ctx: get2d(layer.mask), kind: 'mask' } : null;
     if (this.maskTarget && layer.mask) return { layer, canvas: layer.mask, ctx: get2d(layer.mask), kind: 'mask' };
     // Vrstva úprav nemá pixely – kreslí se do její masky (jako ve Photoshopu).
     if (layer.adjustment) return layer.mask ? { layer, canvas: layer.mask, ctx: get2d(layer.mask), kind: 'mask' } : null;
@@ -1328,27 +1330,39 @@ export class Editor extends Emitter<EditorEvents> {
 
   /**
    * Přidá masku aktivní vrstvě. Varianty podle Photoshopu: odkrýt / skrýt vše, odkrýt / skrýt výběr,
-   * z průhlednosti. Maska z výběru výběr zruší. Nová maska se stane cílem úprav.
+   * z průhlednosti. Maska z výběru výběr zruší. Nová maska se stane cílem úprav. Skupina nemá vlastní plátno –
+   * její maska pokrývá dokument a posouvá se spolu s obsahem skupiny.
    */
   addMask(kind: MaskKind): void {
     const layer = this.doc.activeLayer;
     const sel = this.doc.selection;
-    if (!layer || layer.mask || layer.isGroup) return;
-    const { width, height } = layer;
+    if (!layer || layer.mask) return;
+    const { doc } = this;
+    const rect = layer.isGroup ? { x: 0, y: 0, width: doc.width, height: doc.height } : { x: layer.x, y: layer.y, width: layer.width, height: layer.height };
     const masks: Record<MaskKind, () => HTMLCanvasElement | null> = {
-      revealAll: () => createMask(width, height, 1),
-      hideAll: () => createMask(width, height, 0),
-      revealSelection: () => (sel ? maskFromSelection(sel, layer, false) : null),
-      hideSelection: () => (sel ? maskFromSelection(sel, layer, true) : null),
-      fromTransparency: () => maskFromAlpha(layer),
+      revealAll: () => createMask(rect.width, rect.height, 1),
+      hideAll: () => createMask(rect.width, rect.height, 0),
+      revealSelection: () => (sel ? maskFromSelection(sel, rect, false) : null),
+      hideSelection: () => (sel ? maskFromSelection(sel, rect, true) : null),
+      fromTransparency: () => maskFromAlpha(layer.isGroup ? this.groupContentCanvas(layer) : layer.canvas),
     };
     const mask = masks[kind]();
     if (!mask) return;
-    const add = new SetMaskCommand(this.doc, layer.id, null, mask, 'Přidat masku vrstvy');
-    if (sel && (kind === 'revealSelection' || kind === 'hideSelection')) {
-      this.execute(new MacroCommand('Přidat masku vrstvy', [new SetSelectionCommand(this.doc, sel, null, 'Odznačit'), add]));
-    } else this.execute(add);
+    const label = layer.isGroup ? 'Přidat masku skupiny' : 'Přidat masku vrstvy';
+    const cmds: Command[] = [];
+    if (sel && (kind === 'revealSelection' || kind === 'hideSelection')) cmds.push(new SetSelectionCommand(this.doc, sel, null, 'Odznačit'));
+    // Maska skupiny leží v počátku dokumentu (záhlaví skupiny mohlo zůstat posunuté po dřívější masce).
+    if (layer.isGroup && (layer.x || layer.y)) cmds.push(new SetLayerPropsCommand(doc, layer.id, { x: layer.x, y: layer.y }, { x: 0, y: 0 }, label));
+    cmds.push(new SetMaskCommand(this.doc, layer.id, null, mask, label));
+    this.execute(cmds.length === 1 ? cmds[0] : new MacroCommand(label, cmds));
     this.setMaskTarget(true);
+  }
+
+  /** Složený obsah skupiny (bez masky a vlastností skupiny) v plátně velikosti dokumentu. */
+  private groupContentCanvas(group: Layer): HTMLCanvasElement {
+    const canvas = createCanvas(this.doc.width, this.doc.height);
+    compositeLayers(get2d(canvas), this.subtree(group).filter((l) => l !== group));
+    return canvas;
   }
 
   deleteMask(): void {
@@ -1360,7 +1374,8 @@ export class Editor extends Emitter<EditorEvents> {
   applyMask(): void {
     const layer = this.doc.activeLayer;
     const mask = layer?.mask;
-    if (!layer || !mask) return;
+    // Skupina nemá pixely, do kterých by šlo masku použít (Sloučit skupinu ji použije).
+    if (!layer || !mask || layer.isGroup) return;
     const paint = layer.maskEnabled
       ? this.paintLayer(layer, { x: 0, y: 0, width: layer.width, height: layer.height }, 'Použít masku', (ctx) => {
           ctx.globalCompositeOperation = 'destination-in';

@@ -19,8 +19,8 @@ interface LayerManifest extends Omit<LayerProps, 'maskEnabled'> {
   width: number;
   height: number;
   file: string;
-  /** Od verze 2. Hodnota masky je v alfa kanálu PNG. */
-  mask?: { file: string; enabled: boolean };
+  /** Od verze 2. Hodnota masky je v alfa kanálu PNG. Rozměry jen u masky skupiny (jinak = rozměry vrstvy). */
+  mask?: { file: string; enabled: boolean; width?: number; height?: number };
   /** Od verze 3: textová vrstva (PNG obsahuje vykreslený text, takže ji otevře i starší verze jako rastr). */
   text?: TextData;
   /** Výplňová vrstva (PNG obsahuje vykreslenou výplň). */
@@ -82,7 +82,13 @@ export async function saveProject(doc: ImageDocument): Promise<Blob> {
   for (const layer of doc.layers) {
     const { maskEnabled, ...props } = layer.getProps();
     if (layer.isGroup) {
-      layers.push({ id: layer.id, width: 1, height: 1, file: '', ...props, group: { collapsed: layer.collapsed }, parentId: layer.parentId });
+      const entry: LayerManifest = { id: layer.id, width: 1, height: 1, file: '', ...props, group: { collapsed: layer.collapsed }, parentId: layer.parentId };
+      if (layer.mask) {
+        const maskFile = `layers/${layer.id}.mask.png`;
+        files[maskFile] = await toPng(layer.mask);
+        entry.mask = { file: maskFile, enabled: maskEnabled, width: layer.mask.width, height: layer.mask.height };
+      }
+      layers.push(entry);
       continue;
     }
     const file = `layers/${layer.id}.png`;
@@ -147,8 +153,14 @@ export async function loadProject(data: ArrayBuffer): Promise<ImageDocument> {
   for (const lm of manifest.layers) {
     if (lm.group) {
       const { id, name, visible, opacity, blendMode, x, y } = lm;
-      const group = new Layer(1, 1, { id, name, visible, opacity, blendMode, x, y, group: true, parentId: lm.parentId ?? null, ...locksOf(lm) });
+      const group = new Layer(1, 1, { id, name, visible, opacity, blendMode, x, y, maskEnabled: lm.mask?.enabled ?? true, group: true, parentId: lm.parentId ?? null, ...locksOf(lm) });
       group.collapsed = lm.group.collapsed;
+      if (lm.mask) {
+        const maskBytes = files[lm.mask.file];
+        if (!maskBytes) throw new Error(`Chybí maska skupiny ${lm.name}.`);
+        group.mask = createCanvas(lm.mask.width ?? manifest.width, lm.mask.height ?? manifest.height);
+        await fromPng(maskBytes, group.mask);
+      }
       doc.insertLayer(group);
       continue;
     }

@@ -572,11 +572,12 @@ export function registerActions(editor: Editor, app: AppContext): void {
         id,
         label,
         run: () => editor.addMask(kind),
-        isEnabled: () => hasPixelLayer() && !hasMask() && (!needsSelection || hasSelection()),
+        // Masku má vrstva i skupina (ne vrstva úprav – ta ji má vždy).
+        isEnabled: () => hasLayer() && !hasMask() && (!needsSelection || hasSelection()),
       }),
     ),
     { id: 'mask.delete', label: 'Smazat masku', run: () => editor.deleteMask(), isEnabled: hasMask },
-    { id: 'mask.apply', label: 'Použít masku', run: () => editor.applyMask(), isEnabled: hasMask },
+    { id: 'mask.apply', label: 'Použít masku', run: () => editor.applyMask(), isEnabled: () => hasMask() && !editor.doc.activeLayer!.isGroup },
     {
       id: 'mask.toggle',
       label: 'Maska zapnutá',
@@ -839,8 +840,12 @@ export function registerActions(editor: Editor, app: AppContext): void {
   );
 
   // ---- Obraz → Úpravy ----
-  /** Vrstva s pixely, které jde trvale upravit (ne vrstva úprav). */
-  const canAdjust = () => hasPixelLayer() && !editor.doc.activeLayer!.adjustment;
+  /** Vrstva s pixely, které jde trvale upravit (ne vrstva úprav), nebo maska skupiny jako cíl úprav. */
+  const canAdjust = () => {
+    const l = editor.doc.activeLayer;
+    if (l?.isGroup) return editor.maskTarget && !!l.mask;
+    return hasPixelLayer() && !l!.adjustment;
+  };
   editor.actions.register(...adjustmentActions(editor, canAdjust, () => true), ...fillLayerActions(editor, () => true));
   editor.actions.register(...filterActions(editor));
   editor.actions.register({

@@ -75,7 +75,7 @@ export function mergeDown(doc: ImageDocument): LayerList | null {
   return list && { ...list, active: merged.id };
 }
 
-/** Obsah skupiny do jedné vrstvy; ta převezme název, krytí a režim skupiny. */
+/** Obsah skupiny do jedné vrstvy; ta převezme název, krytí a režim skupiny, maska skupiny se použije. */
 export function mergeGroup(doc: ImageDocument, group: Layer): LayerList | null {
   const content = groupContent(doc, group);
   const rect = boundsOf(content);
@@ -83,6 +83,11 @@ export function mergeGroup(doc: ImageDocument, group: Layer): LayerList | null {
   const { name, opacity, blendMode, visible } = group;
   const merged = new Layer(rect.width, rect.height, { name, opacity, blendMode, visible, x: rect.x, y: rect.y });
   compositeLayers(merged.ctx, content, rect.x, rect.y);
+  if (group.hasActiveMask) {
+    merged.ctx.globalCompositeOperation = 'destination-in';
+    merged.ctx.drawImage(group.mask!, group.x - rect.x, group.y - rect.y);
+    merged.ctx.globalCompositeOperation = 'source-over';
+  }
   const list = replaceNode(doc.layers, group.id, [{ item: merged, children: [] }]);
   return list && { ...list, active: merged.id };
 }

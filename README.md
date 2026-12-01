@@ -185,6 +185,10 @@ aktivní textovou vrstvu. Textová vrstva zůstává upravitelná i po přesunu,
 Vrstvy se do skupiny přetahují na řádek skupiny (horní okraj řádku = nad skupinu), šipka u skupiny ji sbalí.
 Skrytí, krytí a režim prolnutí skupiny platí pro celý obsah; nástroj Přesun posouvá celou skupinu;
 Ctrl+[ / Ctrl+] na okraji skupiny vrstvu ze skupiny vyřadí. Smazání skupiny smaže i obsah.
+**Maska skupiny** (aktivní skupina + ikona masky v patičce nebo Vrstva → Rastrová maska): skryje část celého obsahu skupiny.
+Pokrývá plátno dokumentu (mimo ni je obsah skrytý), posouvá se spolu s obsahem skupiny a upravuje se jako maska vrstvy
+(klik na náhled vedle ikony složky, štětec, plechovka, přechod, filtry i úpravy obrazu). *Sloučit skupinu* (`Ctrl+E`) ji
+použije; *Použít masku* je jen u vrstev. Ukládá se do projektu i PSD.
 
 **Více vrstev najednou:** vybrané vrstvy jde naráz seskupit (`Ctrl+G`, skupina vznikne na místě nejvyšší z nich),
 sloučit (`Ctrl+E` = Sloučit vrstvy), smazat a posouvat nástrojem Přesun nebo šipkami. Vlastnosti (krytí, režim) se mění
@@ -194,7 +198,8 @@ u všech vybraných vrstev.
 – k výběru, je-li nějaký, jinak k sobě navzájem, jedna vrstva k plátnu. *Stejné mezery* potřebují aspoň tři vrstvy.
 
 **Ořezová maska** (`Ctrl+Alt+G` nebo Alt+klik na vrstvu v panelu): vrstva je vidět jen tam, kde má pixely vrstva pod ní (základ – v panelu podtržený,
-ořezaná vrstva má šipku). Krytí, režim a viditelnost základu platí pro celou ořezovou masku.
+ořezaná vrstva má šipku). Základem může být i skupina – ořezané vrstvy jsou pak vidět jen na viditelném obsahu skupiny
+(včetně její masky). Krytí, režim a viditelnost základu platí pro celou ořezovou masku.
 
 **Tužka** kreslí bez vyhlazení (ostré pixely; *Automatické mazání* = tah začatý na barvě popředí kreslí barvou pozadí).
 **Kouzelná guma** jedním klikem vymaže oblast podobné barvy. **Guma pozadí** maže v kruhu štětce jen barvu podobnou té pod

@@ -263,24 +263,23 @@ export function collapseNodes<T extends TreeItem>(
 }
 
 /**
- * Základní vrstva ořezové masky: nejbližší sourozenec pod vrstvou, který sám není ořezaný.
- * Ořezaná vrstva má účinek jen nad vrstvou s pixely (ne nad skupinou) – jinak vrací null.
+ * Základ ořezové masky: nejbližší sourozenec pod vrstvou, který sám není ořezaný – vrstva s pixely, nebo skupina
+ * (ořízne se do složeného obsahu skupiny). Skupina sama ořezaná být nemůže. Bez základu vrací null.
  */
 export function clippingBase<T extends TreeItem & { clipped: boolean }>(items: readonly T[], id: string): T | null {
   const loc = findNode(buildTree(items), id);
   if (!loc || !loc.node.item.clipped || loc.node.item.isGroup) return null;
   for (let i = loc.index - 1; i >= 0; i--) {
     const below = loc.siblings[i].item;
-    if (below.isGroup) return null;
-    if (!below.clipped) return below;
+    if (below.isGroup || !below.clipped) return below;
   }
   return null;
 }
 
-/** Má vrstva nad sebou ořezané vrstvy (je základem ořezové masky)? */
+/** Má vrstva (nebo skupina) nad sebou ořezané vrstvy (je základem ořezové masky)? */
 export function isClippingBase<T extends TreeItem & { clipped: boolean }>(items: readonly T[], id: string): boolean {
   const loc = findNode(buildTree(items), id);
-  if (!loc || loc.node.item.isGroup || loc.node.item.clipped) return false;
+  if (!loc || (!loc.node.item.isGroup && loc.node.item.clipped)) return false;
   const above = loc.siblings[loc.index + 1]?.item;
   return !!above && !above.isGroup && above.clipped;
 }

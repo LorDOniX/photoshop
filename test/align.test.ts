@@ -72,9 +72,12 @@ describe('ořezová maska', () => {
     expect(isClippingBase(list, 'a')).toBe(true);
     expect(isClippingBase(list, 'd')).toBe(false);
   });
-  it('nad skupinou ani na dně skupiny ořezová maska nepůsobí', () => {
-    const list = [it_('x', false, 'g'), it_('g', false, null, true), it_('b', true)];
-    expect(clippingBase(list, 'b')).toBeNull();
+  it('nad skupinou se ořezává do skupiny, na dně skupiny ořezová maska nepůsobí', () => {
+    const list = [it_('x', false, 'g'), it_('g', false, null, true), it_('b', true), it_('c', true)];
+    expect(clippingBase(list, 'b')?.id).toBe('g');
+    expect(clippingBase(list, 'c')?.id).toBe('g');
+    expect(isClippingBase(list, 'g')).toBe(true);
+    expect(isClippingBase(list, 'x')).toBe(false);
     const inGroup = [it_('x', true, 'g'), it_('g', false, null, true)];
     expect(clippingBase(inGroup, 'x')).toBeNull();
   });

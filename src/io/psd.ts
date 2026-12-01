@@ -712,8 +712,20 @@ export async function loadPsd(buffer: ArrayBuffer): Promise<PsdImport> {
       if (p.children && p.effects && !p.effects.disabled) note('efekty skupiny se nezobrazí');
       if (p.children) {
         // Záhlaví skupiny leží v seznamu NAD svými vrstvami – vloží se až po nich.
-        const group = new Layer(1, 1, { ...common, group: true });
+        if (p.clipping) note('ořezaná skupina se zobrazí neořezaná');
+        const group = new Layer(1, 1, { ...common, clipped: false, maskEnabled: !p.mask?.disabled, group: true });
         group.collapsed = p.opened === false;
+        // Maska skupiny přes celé plátno (barva mimo obdélník PSD masky se doplní).
+        const m = p.mask;
+        const mImg = m?.imageData as PixelData | undefined;
+        if (m && (mImg || m.defaultColor !== undefined) && !m.fromVectorData) {
+          const data = maskToLayer(
+            { data: mImg?.data ?? [], width: mImg?.width ?? 0, height: mImg?.height ?? 0, left: m.left ?? 0, top: m.top ?? 0, defaultColor: m.defaultColor ?? 255 },
+            { x: 0, y: 0, width: psd.width, height: psd.height },
+          );
+          group.mask = createCanvas(psd.width, psd.height);
+          get2d(group.mask).putImageData(new ImageData(data, psd.width, psd.height), 0, 0);
+        }
         add(p.children, group.id);
         doc.insertLayer(group);
         continue;
@@ -808,7 +820,14 @@ export async function savePsd(doc: ImageDocument): Promise<Blob> {
     if (l.isGroup) {
       // Skupina 100 % a Normální se u nás skládá průchozí – jako „pass through“ ve Photoshopu.
       const passThrough = l.opacity >= 1 && l.blendMode === 'source-over';
-      return { ...base, blendMode: passThrough ? 'pass through' : blendToPsd(l.blendMode), opened: !l.collapsed, children: node.children.map(toPsd) };
+      const group: PsdLayer = { ...base, blendMode: passThrough ? 'pass through' : blendToPsd(l.blendMode), opened: !l.collapsed, children: node.children.map(toPsd) };
+      if (l.mask) {
+        const { width: mw, height: mh } = l.mask;
+        const alpha = get2d(l.mask).getImageData(0, 0, mw, mh).data;
+        // Mimo plátno masky je obsah skupiny skrytý – barva mimo masku 0.
+        group.mask = { left: l.x, top: l.y, defaultColor: 0, disabled: !l.maskEnabled, imageData: new ImageData(maskToPsd(alpha), mw, mh) };
+      }
+      return group;
     }
     if (l.adjustment) {
       const adjustment = adjustmentToPsd(l.adjustment);

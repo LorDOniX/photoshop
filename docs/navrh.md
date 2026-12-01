@@ -573,12 +573,36 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   uvolnění), asynchronní API bez workeru; e2e rychlost a shoda pruhů (4000 × 3000), hůlka myší (i Shift = přidat),
   magnetické laso myší kolem obdélníku (přichycení na hrany, Enter).
 
+## Verze 0.29 – Masky skupin, ořezová maska nad skupinou (hotovo)
+
+- Maska skupiny v `layer.mask` záhlaví skupiny: plátno záhlaví zůstává 1 × 1 (žádná paměť navíc), maska má vlastní velikost
+  (při vzniku velikost dokumentu) a polohu `group.x / y`. `addMask` u skupiny: odkrýt / skrýt vše, odkrýt / skrýt výběr,
+  z průhlednosti složeného obsahu skupiny; záhlaví se přitom vrátí do počátku (jeden krok historie). `maskFromSelection` /
+  `maskFromAlpha` jsou obecné (obdélník masky, zdrojové plátno).
+- Skládání (render/composite.ts): skupina s aktivní maskou se skládá izolovaně a obsah se ořízne maskou (`destination-in`,
+  mimo plátno masky skryto, jen ve výřezu skládání). `drawClipGroup` přijímá i skupinu jako základ – ořezané vrstvy se ořežou
+  do složeného (a maskou oříznutého) obsahu skupiny, celek dostane krytí a režim skupiny.
+- groups.ts: `clippingBase` / `isClippingBase` uznávají skupinu jako základ (skupina sama ořezaná být nemůže); Editor
+  `canToggleClipping` / `toggleClippingOf` povolí ořez do skupiny pod vrstvou.
+- Úpravy masky skupiny: `paintTarget` (štětec, guma, plechovka, přechod, obrys…), `sessionTarget` (filtry a úpravy obrazu),
+  akce filtrů / úprav povolené při cíli „maska skupiny“; *Použít masku* jen u vrstev s pixely.
+- Posun: `movableLayers` bere i záhlaví skupin s maskou, takže Přesun, šipky, zarovnání a rozmístění posouvají masku spolu
+  s obsahem. Operace s dokumentem (`mapLayers`) přepočítají masku skupiny jako plátno vrstvy (velikost obrazu i plátna,
+  oříznutí, otočení o 90° i libovolně, převrácení). *Sloučit skupinu* masku použije, *Duplikovat skupinu* ji zkopíruje.
+- Panel Vrstvy: náhled masky i u řádku skupiny (klik = upravovat masku, Shift = zapnout / vypnout, Ctrl = výběr z masky,
+  pravé tlačítko = menu masky); geometrie náhledu podle rozměrů masky; název skupiny-základu podtržený.
+- Projekt: maska skupiny s rozměry (`mask.width / height`), verze formátu beze změny. PSD: maska skupiny při čtení přes celé
+  plátno (barva mimo obdélník podle PSD), při zápisu s barvou mimo masku 0; ořezaná skupina z PSD se ohlásí.
+- Testy: základ ořezové masky ve skupině / nad skupinou; e2e maska skupiny ze skrytého výběru (pixely v mezipaměti i výpočtu
+  od nuly), vypnutí, posun se skupinou, ořez zelené vrstvy do skupiny, štětec do masky skupiny myší, povolený filtr,
+  projekt a PSD tam a zpět, otočení dokumentu, Sloučit skupinu a zpět, náhled v panelu.
+
 ## Plán dalších verzí
 
 ### Další
 - Rychlý výběr ve workeru (každý bod tahu je malá výplň – zatím stačí hlavní vlákno); úpravy obrazu po pruzích.
 - Obrys (kontura) úkosu, záře a saténu; vzorek jako zdroj plechovky a štětce; styly skupin.
-- Svislý text, styly odstavce; masky skupin a ořezová maska nad skupinou.
+- Svislý text, styly odstavce.
 - Náhled zdroje uvnitř štětce razítka; retušování ve workeru; airbrush (sčítání efektu během tahu) a tlak pera.
 - Řezy podle vrstev (řez z obsahu vrstvy, který se posouvá s ní), zamknutí řezů; perspektivní oříznutí.
 - Výkon dál: rozdělení i pro vrstvy uvnitř skupin, změna krytí bez přepočtu zmenšeniny celého obrazu, případně WebGL.

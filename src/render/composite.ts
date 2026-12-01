@@ -188,15 +188,33 @@ function drawPixels(ctx: CanvasRenderingContext2D, layer: Layer, ox: number, oy:
   if (fill < 1) ctx.restore();
 }
 
-/** Ořezová maska: základ + ořezané vrstvy se složí zvlášť a vykreslí s krytím a režimem základu (jako Photoshop). */
-function drawClipGroup(ctx: CanvasRenderingContext2D, base: Layer, clipped: readonly Layer[], ox: number, oy: number, depth: number): void {
+/** Obsah skupiny (potomci) do pomocného plátna, oříznutý maskou skupiny. */
+function drawGroupContent(ctx: CanvasRenderingContext2D, node: TreeNode<Layer>, ox: number, oy: number, depth: number): void {
+  drawNodes(ctx, node.children, ox, oy, depth);
+  const group = node.item;
+  if (!group.hasActiveMask) return;
+  // Mimo plátno masky je obsah skrytý (destination-in maže i mimo kreslený obrázek, jen ve výřezu skládání).
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(group.mask!, group.x - ox, group.y - oy);
+  ctx.restore();
+}
+
+/**
+ * Ořezová maska: základ (vrstva, nebo skupina se svým složeným obsahem) + ořezané vrstvy se složí zvlášť
+ * a vykreslí s krytím a režimem základu (jako Photoshop).
+ */
+function drawClipGroup(ctx: CanvasRenderingContext2D, baseNode: TreeNode<Layer>, clipped: readonly Layer[], ox: number, oy: number, depth: number): void {
+  const base = baseNode.item;
   // Skrytý základ skryje celou ořezovou masku.
   if (!base.visible || base.opacity <= 0) return;
   const buffer = openBuffer(`clip-${depth}`, ctx.canvas.width, ctx.canvas.height);
-  drawPixels(buffer, base, ox, oy, 'pixels');
+  if (base.isGroup) drawGroupContent(buffer, baseNode, ox, oy, depth + 1);
+  else drawPixels(buffer, base, ox, oy, 'pixels');
   for (const layer of clipped) if (layer.visible) drawClippedLayer(buffer, layer, ox, oy, depth);
-  // Stín, záře a tah základu patří celé ořezové masce (kreslí se pod / nad ní).
-  const fx = renderEffects(base);
+  // Stín, záře a tah základu patří celé ořezové masce (kreslí se pod / nad ní); skupina styly nemá.
+  const fx = base.isGroup ? null : renderEffects(base);
   if (fx?.over) buffer.drawImage(fx.over, base.x - ox - fx.pad, base.y - oy - fx.pad);
   ctx.save();
   ctx.globalAlpha = base.opacity;
@@ -209,13 +227,14 @@ function drawClipGroup(ctx: CanvasRenderingContext2D, base: Layer, clipped: read
 
 export function drawNodes(ctx: CanvasRenderingContext2D, nodes: readonly TreeNode<Layer>[], ox = 0, oy = 0, depth = 0): void {
   for (let i = 0; i < nodes.length; i++) {
-    const { item: layer, children } = nodes[i];
-    // Vrstva s pixely a nad ní ořezané vrstvy = ořezová maska (vrstva úprav základem být nemůže).
-    if (!layer.isGroup && !layer.clipped && !layer.adjustment) {
+    const node = nodes[i];
+    const { item: layer, children } = node;
+    // Vrstva s pixely nebo skupina a nad ní ořezané vrstvy = ořezová maska (vrstva úprav základem být nemůže).
+    if ((layer.isGroup || !layer.clipped) && !layer.adjustment) {
       let j = i + 1;
       while (j < nodes.length && !nodes[j].item.isGroup && nodes[j].item.clipped) j++;
       if (j > i + 1) {
-        drawClipGroup(ctx, layer, nodes.slice(i + 1, j).map((n) => n.item), ox, oy, depth);
+        drawClipGroup(ctx, node, nodes.slice(i + 1, j).map((n) => n.item), ox, oy, depth);
         i = j - 1;
         continue;
       }
@@ -226,13 +245,13 @@ export function drawNodes(ctx: CanvasRenderingContext2D, nodes: readonly TreeNod
       continue;
     }
     if (layer.opacity <= 0 || !children.length) continue;
-    // Skupina se 100 % a režimem Normální je „průchozí“ – potomci se skládají přímo do okolí.
-    if (layer.opacity >= 1 && layer.blendMode === 'source-over') {
+    // Skupina se 100 % a režimem Normální bez masky je „průchozí“ – potomci se skládají přímo do okolí.
+    if (layer.opacity >= 1 && layer.blendMode === 'source-over' && !layer.hasActiveMask) {
       drawNodes(ctx, children, ox, oy, depth);
       continue;
     }
     const buffer = openBuffer(depth, ctx.canvas.width, ctx.canvas.height);
-    drawNodes(buffer, children, ox, oy, depth + 1);
+    drawGroupContent(buffer, node, ox, oy, depth + 1);
     ctx.save();
     ctx.globalAlpha = layer.opacity;
     ctx.globalCompositeOperation = layer.blendMode;
