@@ -14,7 +14,11 @@ import { checkbox, selectField, SliderField } from '../ui/controls';
 import { h } from '../ui/dom';
 import type { IconNode } from '../ui/icons';
 import { patternCss, showPatternPicker } from '../ui/patternPicker';
-import { blendModeSelect } from './optionParts';
+import { blendModeSelect, pressureToggles } from './optionParts';
+import { drawTipOutline, tipOptions } from './tipParts';
+import { isPlainTip } from '../core/paint/brushTip';
+import type { StrokePoint } from '../core/paint/dabs';
+import { DabStroke } from '../core/paint/dabStroke';
 import type { Tool, ToolOptionsUI, ToolPointer } from './Tool';
 
 /*
@@ -52,7 +56,9 @@ interface Stroke {
   /** Stopa štětce (bílá, plná) v souřadnicích plátna cíle. */
   stroke: HTMLCanvasElement;
   strokeCtx: CanvasRenderingContext2D;
-  last: { x: number; y: number };
+  /** Stopa z otisků špičky (tvar, dynamika, tok, tlak) – pak je `stroke` jejím plátnem; null = souvislá čára. */
+  dabs: DabStroke | null;
+  last: StrokePoint;
   bounds: Rect | null;
   opacity: number;
   size: number;
@@ -96,6 +102,11 @@ export class StampTool implements Tool {
   source: Source | null = null;
   /** Náhled zdroje uvnitř kruhu štětce (razítko, retušovací štětec). */
   previewSource = true;
+  /** Tok 0..1 – krytí jednoho otisku (razítka; přejetí v tahu sčítá až do krytí). */
+  flow = 1;
+  /** Tlak pera řídí krytí / velikost. */
+  pressureOpacity = false;
+  pressureSize = false;
   private previewCache: { doc: ImageDocument; key: string; canvas: HTMLCanvasElement } | null = null;
   /** Posun zarovnaného razítka – nastaví ho první tah po výběru zdroje. */
   private offset: { dx: number; dy: number } | null = null;
@@ -172,13 +183,20 @@ export class StampTool implements Tool {
       dx = -Math.round(p.x);
       dy = -Math.round(p.y);
     }
-    const stroke = createCanvas(canvas.width, canvas.height);
-    const strokeCtx = get2d(stroke);
+    // Tvar a dynamika špičky z panelu Štětec; retušovací štětce tok nemají (výsledek se napojuje na okolí).
+    const tip = { ...this.editor.brushTip };
+    const flow = this.heals ? 1 : this.flow;
+    const dabs =
+      flow < 1 || this.pressureSize || this.pressureOpacity || !isPlainTip(tip)
+        ? new DabStroke(canvas.width, canvas.height, { tip, size: brushSize, color: '#fff', flow, pressureSize: this.pressureSize, pressureOpacity: this.pressureOpacity })
+        : null;
+    const stroke = dabs?.canvas ?? createCanvas(canvas.width, canvas.height);
+    const strokeCtx = dabs?.ctx ?? get2d(stroke);
     strokeCtx.strokeStyle = strokeCtx.fillStyle = '#fff';
     strokeCtx.lineWidth = brushSize;
     strokeCtx.lineCap = 'round';
     strokeCtx.lineJoin = 'round';
-    const local = { x: p.x - layer.x, y: p.y - layer.y };
+    const local: StrokePoint = { x: p.x - layer.x, y: p.y - layer.y, pressure: p.pressure };
     this.current = {
       layer,
       target: target.kind,
@@ -186,6 +204,7 @@ export class StampTool implements Tool {
       snapshot: cloneCanvas(canvas),
       stroke,
       strokeCtx,
+      dabs,
       last: local,
       bounds: null,
       opacity: brushOpacity,
@@ -223,8 +242,8 @@ export class StampTool implements Tool {
     this.altDown = p.altKey;
     const s = this.current;
     if (!s) return;
-    const local = { x: p.x - s.layer.x, y: p.y - s.layer.y };
-    if (local.x === s.last.x && local.y === s.last.y) return;
+    const local: StrokePoint = { x: p.x - s.layer.x, y: p.y - s.layer.y, pressure: p.pressure };
+    if (local.x === s.last.x && local.y === s.last.y && local.pressure === s.last.pressure) return;
     this.segment(s.last, local);
     s.last = local;
   }
@@ -258,7 +277,7 @@ export class StampTool implements Tool {
     const { width, height } = area;
     // Cíl, vůči kterému se retušuje: vrstva, nebo složený obraz (vzorek ze všech vrstev).
     const dst = s.composite && s.image ? regionOf(s.image, area.x + s.layer.x - s.imageX, area.y + s.layer.y - s.imageY, width, height) : regionOf(s.snapshot, area.x, area.y, width, height);
-    const stroke = get2d(s.stroke).getImageData(area.x, area.y, width, height).data;
+    const stroke = get2d(strokeOf(s)).getImageData(area.x, area.y, width, height).data;
     const inside = new Uint8Array(width * height);
     for (let i = 0; i < inside.length; i++) inside[i] = stroke[i * 4 + 3] > 0 ? 1 : 0;
     let src: Uint8ClampedArray;
@@ -285,7 +304,7 @@ export class StampTool implements Tool {
     const t = get2d(tile);
     t.putImageData(new ImageData(new Uint8ClampedArray(healed), width, height), 0, 0);
     t.globalCompositeOperation = 'destination-in';
-    t.drawImage(s.stroke, area.x, area.y, width, height, 0, 0, width, height);
+    t.drawImage(strokeOf(s), area.x, area.y, width, height, 0, 0, width, height);
     const lc = s.ctx;
     lc.save();
     lc.clearRect(area.x, area.y, width, height);
@@ -328,30 +347,32 @@ export class StampTool implements Tool {
     }
     if (masked) {
       t.globalCompositeOperation = 'destination-in';
-      t.drawImage(s.stroke, r.x, r.y, r.width, r.height, 0, 0, r.width, r.height);
+      t.drawImage(strokeOf(s), r.x, r.y, r.width, r.height, 0, 0, r.width, r.height);
     }
     return tile;
   }
 
-  private segment(a: { x: number; y: number }, b: { x: number; y: number }): void {
+  private segment(a: StrokePoint, b: StrokePoint): void {
     const s = this.current;
     if (!s) return;
     const ctx = s.strokeCtx;
-    ctx.beginPath();
-    if (a.x === b.x && a.y === b.y) {
-      ctx.arc(a.x, a.y, s.size / 2, 0, Math.PI * 2);
-      ctx.fill();
+    let rect: Rect | null;
+    if (s.dabs) {
+      rect = s.dabs.segment(a, b);
     } else {
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      ctx.beginPath();
+      if (a.x === b.x && a.y === b.y) {
+        ctx.arc(a.x, a.y, s.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      const r = s.size / 2 + 2;
+      rect = { x: Math.floor(Math.min(a.x, b.x) - r), y: Math.floor(Math.min(a.y, b.y) - r), width: Math.ceil(Math.abs(a.x - b.x) + r * 2) + 1, height: Math.ceil(Math.abs(a.y - b.y) + r * 2) + 1 };
     }
-    const r = s.size / 2 + 2;
-    const dirty = clipRect(
-      { x: Math.floor(Math.min(a.x, b.x) - r), y: Math.floor(Math.min(a.y, b.y) - r), width: Math.ceil(Math.abs(a.x - b.x) + r * 2) + 1, height: Math.ceil(Math.abs(a.y - b.y) + r * 2) + 1 },
-      s.snapshot.width,
-      s.snapshot.height,
-    );
+    const dirty = rect && clipRect(rect, s.snapshot.width, s.snapshot.height);
     if (!dirty) return;
     s.bounds = unionRect(s.bounds, dirty);
     const { x, y, width, height } = dirty;
@@ -364,13 +385,14 @@ export class StampTool implements Tool {
       ctx.drawImage(s.selection, -s.layer.x, -s.layer.y);
       ctx.restore();
     }
+    s.dabs?.update(dirty);
     const tile = this.sourceTile(s, dirty);
     const lc = s.ctx;
     if (s.target === 'mask') {
       // Maska: hodnota (alfa) = původní + (zdroj − původní) · stopa · krytí; vzorek podle jasu.
       const before = get2d(s.snapshot).getImageData(x, y, width, height).data;
       const src = get2d(tile).getImageData(0, 0, width, height).data;
-      const stroke = s.strokeCtx.getImageData(x, y, width, height).data;
+      const stroke = get2d(strokeOf(s)).getImageData(x, y, width, height).data;
       const out = new ImageData(new Uint8ClampedArray(before), width, height);
       for (let p = 0; p < out.data.length; p += 4) {
         const w = (stroke[p + 3] / 255) * s.opacity;
@@ -408,15 +430,7 @@ export class StampTool implements Tool {
     const r = Math.max(1, (editor.settings.brushSize / 2) * viewport.zoom);
     const src = this.source;
     if (this.usesSource && this.previewSource && src && !this.current && !editor.maskTarget) this.drawSourcePreview(ctx, editor, src, x, y, r);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-    ctx.beginPath();
-    ctx.arc(x, y, r + 1, 0, Math.PI * 2);
-    ctx.stroke();
+    drawTipOutline(ctx, editor, x, y, r);
     // Zdroj razítka: křížek tam, odkud se právě bere (nebo zdrojový bod před prvním tahem).
     if (this.usesSource && src && src.doc === editor.doc) {
       const off = this.current ? { dx: this.current.dx, dy: this.current.dy } : this.aligned ? this.offset : null;
@@ -471,15 +485,26 @@ export class StampTool implements Tool {
       unit: '%',
       onInput: (v) => editor.updateSettings({ brushOpacity: v / 100 }),
     });
+    const tipParts = tipOptions(editor);
     const disposers = [
       editor.on('settings', () => {
         size.setValue(editor.settings.brushSize);
         opacity.setValue(Math.round(editor.settings.brushOpacity * 100));
       }),
+      tipParts.dispose,
     ];
-    const parts: Array<Node | null> = [size.element, blendModeSelect(this.blendMode, (v) => (this.blendMode = v))];
-    // Retušování nemá krytí (výsledek se napojuje na okolí), bodové ani zarovnání (nemá zdroj).
-    if (!this.heals) parts.push(opacity.element);
+    const parts: Array<Node | null> = [tipParts.elements[0], size.element, tipParts.elements[1], blendModeSelect(this.blendMode, (v) => (this.blendMode = v))];
+    // Retušování nemá krytí ani tok (výsledek se napojuje na okolí), bodové ani zarovnání (nemá zdroj).
+    if (!this.heals) {
+      parts.push(opacity.element);
+      parts.push(new SliderField({ label: 'Tok:', value: Math.round(this.flow * 100), min: 1, max: 100, unit: '%', onInput: (v) => (this.flow = v / 100) }).element);
+    }
+    parts.push(
+      ...pressureToggles({ opacity: this.pressureOpacity, size: this.pressureSize }, (kind, v) => {
+        if (kind === 'opacity') this.pressureOpacity = v;
+        else this.pressureSize = v;
+      }),
+    );
     if (this.mode !== 'spot') {
       parts.push(
         checkbox('Zarovnané', this.aligned, (v) => {
@@ -537,6 +562,11 @@ function target(ctx: CanvasRenderingContext2D, x: number, y: number, r: number):
     ctx.lineTo(x, y + r + 4);
     ctx.stroke();
   }
+}
+
+/** Výsledná stopa tahu (u otisků se stropem krytí podle tlaku a kolísání). */
+function strokeOf(s: Stroke): HTMLCanvasElement {
+  return s.dabs?.output ?? s.stroke;
 }
 
 /** Pixely výřezu plátna (mimo plátno průhledné). */

@@ -1,4 +1,4 @@
-import { Droplet, Moon, Pointer, SprayCan, Sun, Triangle } from 'lucide';
+import { Droplet, Gauge, Moon, PenLine, Pointer, SprayCan, Sun, Triangle } from 'lucide';
 import { clipRect, cloneCanvas, createCanvas, get2d, unionRect, type Rect } from '../core/canvas';
 import { parseHex } from '../core/color';
 import { PaintCommand, type PaintTargetKind } from '../core/commands/layerCommands';
@@ -9,7 +9,8 @@ import { restoreAlpha } from '../core/paint/alpha';
 import { blurImage, blurSigma, brushWeight, mixByWeight, sharpenImage, smudgeCarry, smudgeDab, spongeImage, toneImage, type ToneRange } from '../core/paint/retouch';
 import type { SelectionMask } from '../core/selection/SelectionMask';
 import { compositeLayers } from '../render/composite';
-import { checkbox, selectField, SliderField } from '../ui/controls';
+import { checkbox, selectField, SliderField, toggleButton } from '../ui/controls';
+import type { StrokePoint } from '../core/paint/dabs';
 import { h } from '../ui/dom';
 import type { IconNode } from '../ui/icons';
 import type { Tool, ToolOptionsUI, ToolPointer } from './Tool';
@@ -46,7 +47,7 @@ interface Stroke {
   target: PaintTargetKind;
   ctx: CanvasRenderingContext2D;
   snapshot: HTMLCanvasElement;
-  last: { x: number; y: number };
+  last: StrokePoint;
   bounds: Rect | null;
   size: number;
   hardness: number;
@@ -85,6 +86,9 @@ export class RetouchTool implements Tool {
   protectTones = true;
   spongeMode: 'desaturate' | 'saturate' = 'desaturate';
   vibrance = true;
+  /** Tlak pera řídí sílu (expozici, tok) / velikost. */
+  pressureStrength = false;
+  pressureSize = false;
   private current: Stroke | null = null;
 
   constructor(
@@ -116,7 +120,7 @@ export class RetouchTool implements Tool {
       sourceX = -layer.x;
       sourceY = -layer.y;
     }
-    const local = { x: p.x - layer.x, y: p.y - layer.y };
+    const local: StrokePoint = { x: p.x - layer.x, y: p.y - layer.y, pressure: p.pressure };
     const size = this.editor.settings.brushSize;
     const dab = Math.ceil(size) + 2;
     const s: Stroke = {
@@ -151,7 +155,7 @@ export class RetouchTool implements Tool {
         color = isMask ? [v, v, v] : [c.r, c.g, c.b];
       }
       s.carry = smudgeCarry(px, color);
-      if (this.fingerPainting) this.smudgeAt(local.x, local.y);
+      if (this.fingerPainting) this.smudgeAt(local.x, local.y, local.pressure);
       return;
     }
     this.segment(local, local);
@@ -160,14 +164,15 @@ export class RetouchTool implements Tool {
   pointerMove(p: ToolPointer): void {
     const s = this.current;
     if (!s) return;
-    const local = { x: p.x - s.layer.x, y: p.y - s.layer.y };
+    const local: StrokePoint = { x: p.x - s.layer.x, y: p.y - s.layer.y, pressure: p.pressure };
     if (local.x === s.last.x && local.y === s.last.y) return;
     if (this.mode === 'smudge') {
       const step = smudgeStep(s.size);
       const len = Math.hypot(local.x - s.last.x, local.y - s.last.y);
       let t = step - s.carryDist;
       while (t <= len) {
-        this.smudgeAt(s.last.x + ((local.x - s.last.x) * t) / len, s.last.y + ((local.y - s.last.y) * t) / len);
+        const k = t / len;
+        this.smudgeAt(s.last.x + (local.x - s.last.x) * k, s.last.y + (local.y - s.last.y) * k, s.last.pressure + (local.pressure - s.last.pressure) * k);
         t += step;
       }
       s.carryDist = len - (t - step);
@@ -192,13 +197,21 @@ export class RetouchTool implements Tool {
 
   // ---- efektové režimy ----
 
-  /** Úsek tahu: otisky do stopy a přepočet dotčeného obdélníku. */
-  private segment(a: { x: number; y: number }, b: { x: number; y: number }): void {
+  /** Měřítko poloměru a síla otisku podle tlaku pera (bez zapnutých voleb 1). */
+  private pressureOf(pressure: number): { scale: number; strength: number } {
+    const p = Math.max(0, Math.min(1, pressure));
+    return { scale: this.pressureSize ? Math.max(0.02, p) : 1, strength: this.pressureStrength ? p : 1 };
+  }
+
+  /**
+   * Úsek tahu: otisky do stopy a přepočet dotčeného obdélníku. Stopa drží v každém pixelu nejsilnější otisk,
+   * takže tlak pera omezí sílu efektu (přejetí slabším tlakem efekt nezesílí).
+   */
+  private segment(a: StrokePoint, b: StrokePoint): void {
     const s = this.current!;
     const cov = s.coverage!;
     const W = s.snapshot.width;
     const H = s.snapshot.height;
-    const r = s.size / 2;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     const step = Math.max(1, s.size / 10);
     const n = Math.max(1, Math.ceil(len / step));
@@ -206,13 +219,15 @@ export class RetouchTool implements Tool {
     for (let k = 1; k <= n; k++) {
       const cx = a.x + ((b.x - a.x) * k) / n;
       const cy = a.y + ((b.y - a.y) * k) / n;
+      const press = this.pressureOf(a.pressure + ((b.pressure - a.pressure) * k) / n);
+      const r = (s.size / 2) * press.scale;
       const rect = clipRect({ x: Math.floor(cx - r - 1), y: Math.floor(cy - r - 1), width: Math.ceil(2 * r) + 3, height: Math.ceil(2 * r) + 3 }, W, H);
       if (!rect) continue;
       for (let y = rect.y; y < rect.y + rect.height; y++) {
         for (let x = rect.x; x < rect.x + rect.width; x++) {
           const w = brushWeight(Math.hypot(x + 0.5 - cx, y + 0.5 - cy), r, s.hardness);
           if (w <= 0) continue;
-          const v = Math.round(w * 255);
+          const v = Math.round(w * press.strength * 255);
           const i = y * W + x;
           if (v > cov[i]) cov[i] = v;
         }
@@ -352,14 +367,15 @@ export class RetouchTool implements Tool {
   }
 
   /** Jeden otisk rozmazání se středem (cx, cy) v plátně cíle. */
-  private smudgeAt(cx: number, cy: number): void {
+  private smudgeAt(cx: number, cy: number, pressure: number): void {
     const s = this.current!;
+    const press = this.pressureOf(pressure);
     const r = this.dabRect(s, cx, cy);
     const W = s.snapshot.width;
     const H = s.snapshot.height;
     const px = this.read(s, s.ctx.canvas, r);
     const weights = new Float32Array(r.width * r.height);
-    const rad = s.size / 2;
+    const rad = (s.size / 2) * press.scale;
     // Střed otisku v pixelech výřezu (výřez je zaokrouhlený – nesená barva se posouvá po celých pixelech).
     const mx = r.x + r.width / 2;
     const my = r.y + r.height / 2;
@@ -375,7 +391,7 @@ export class RetouchTool implements Tool {
       }
     }
     // Síla = kolik nesené barvy zůstane po posunu o 1/10 velikosti štětce (nezávisle na hustotě otisků).
-    smudgeDab(px, s.carry!, weights, Math.pow(this.strength, smudgeStep(s.size) / Math.max(1, s.size / 10)));
+    smudgeDab(px, s.carry!, weights, Math.pow(this.strength * press.strength, smudgeStep(s.size) / Math.max(1, s.size / 10)));
     const clip = clipRect(r, W, H);
     if (!clip) return;
     if (s.target === 'mask') {
@@ -463,6 +479,10 @@ export class RetouchTool implements Tool {
         );
         break;
     }
+    parts.push(
+      toggleButton(Gauge, 'Tlak pera ovládá sílu', this.pressureStrength, (v) => (this.pressureStrength = v)),
+      toggleButton(PenLine, 'Tlak pera ovládá velikost', this.pressureSize, (v) => (this.pressureSize = v)),
+    );
     return { element: h('div', { class: 'tool-options' }, ...parts), dispose: unsubscribe };
   }
 }

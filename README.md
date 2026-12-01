@@ -138,8 +138,8 @@ Plechovka a přechod v režimu úprav masky kreslí do masky jasem barvy (stejn�
 **Razítko (S):** Alt+klik nastaví zdroj (může být i v jiném otevřeném dokumentu), tah pak kreslí obraz ze zdroje
 posunutý stejně jako kurzor – křížek ukazuje, odkud se právě bere. *Zarovnané* drží posun i pro další tahy, bez něj
 začne každý tah znovu ze zdrojového bodu. *Vzorek:* aktuální vrstva, aktuální a nižší, nebo všechny vrstvy (vždy stav na
-začátku tahu). Velikost a krytí sdílí se štětcem, je tu i režim prolnutí; kreslí jen ve výběru, v režimu úprav masky
-klonuje masku. *Náhled zdroje* ukazuje uvnitř kruhu štětce, co tah v tom místě nakreslí (i u retušovacího štětce).
+začátku tahu). Velikost, krytí, tvar a dynamiku špičky (panel Štětec) sdílí se štětcem, je tu i režim prolnutí, *Tok*
+a tlak pera (krytí, velikost); kreslí jen ve výběru, v režimu úprav masky klonuje masku. *Náhled zdroje* ukazuje uvnitř kruhu štětce, co tah v tom místě nakreslí (i u retušovacího štětce).
 **Vzorkové razítko** (ve stejné skupině) kreslí vybraným vzorkem z knihovny – zarovnané navazuje na
 dlaždice v celém dokumentu, jinak začíná v místě tahu.
 
@@ -147,7 +147,8 @@ dlaždice v celém dokumentu, jinak začíná v místě tahu.
 puštění tahu převezme ze zdroje jen texturu – barva a jas se plynule napojí na okolí, takže záplata nesedí jako cizí
 kus. *Bodový retušovací štětec* nepotřebuje zdroj: stačí přetřít vadu (místo se během tahu ztmaví) a po puštění se
 v okolí najde podobné místo a vada se zaretušuje. *Vzorek všech vrstev* dovolí retušovat na samostatnou prázdnou
-vrstvu. Retušuje se jen ve výběru a jen pixely (ne maska).
+vrstvu. Oba používají tvar a dynamiku špičky z panelu Štětec (měkká špička napojí retuš plynule) a tlak pera.
+Retušuje se jen ve výběru a jen pixely (ne maska).
 
 **Záplata (J):** nakreslete kolem vady výběr (mimo výběr nástroj kreslí jako laso, Shift / Alt přidá / odebere) a
 přetáhněte ho na zdravé místo – v režimu *Zdroj* se vada nahradí texturou z místa, kam výběr pustíte, a barvy se napojí
@@ -158,7 +159,7 @@ od středu). Rozostření a zostření mají *Sílu* a volbu *Ze všech vrstev* 
 *Rozmazání* táhne barvu ve směru tahu (*Síla* = jak daleko), *Malování prstem* začne barvou popředí. *Zesvětlení* a
 *Ztmavení* působí podle *Rozsahu* na stíny, střední tóny nebo světla, *Expozice* = síla, *Chránit tóny* zachová odstín
 a sytost. *Houba* barvy odbarví nebo nasytí (*Tok*), *Živost* chrání už syté barvy před přesycením. Přejíždění v jednom tahu
-efekt nesčítá, další tah ano. Pracuje se jen ve výběru, zamčená průhlednost se dodrží, v režimu úprav masky se upravuje
+efekt nesčítá, další tah ano. Tlak pera může ovládat *sílu* (expozici, tok) a *velikost*. Pracuje se jen ve výběru, zamčená průhlednost se dodrží, v režimu úprav masky se upravuje
 maska (kromě houby). Celý tah je jeden krok historie.
 
 **Nahrazení barvy (B):** štětec přebarví barvou popředí jen pixely podobné vzorkované barvě, jas zůstane (stíny a kresba
@@ -209,17 +210,20 @@ tah (čára se táhne za kurzorem, po puštění dojede do konce). Tlak pera (je
 ovládat *krytí* (místo se při přejetí nesčítá – platí nejsilnější tlak) a *velikost*.
 
 **Panel Štětec** (`F5`, Okno → Štětec, ikona štětce v doku nebo klik na náhled špičky v liště voleb): tvar a dynamika
-sdílené Štětcem, Gumou a Tužkou, prohlížeč si je pamatuje. Nahoře výběr špičky – kulatá tvrdá a měkká, vestavěné tvary
+sdílené Štětcem, Gumou, Tužkou, razítky a retušovacími štětci, prohlížeč si je pamatuje. *Předvolby* = uložené kombinace
+velikosti, tvaru a dynamiky s náhledem tahu: vestavěné (kulatý tvrdý a měkký, kaligrafický, sprej, hvězdičky, křída,
+lístky) a vlastní – tlačítko **+** nebo *Nová předvolba štětce…* v nabídce ≡ uloží aktuální nastavení (smazat křížkem);
+předvolba odpovídající aktuálnímu nastavení je zvýrazněná. Nad nimi výběr špičky – kulatá tvrdá a měkká, vestavěné tvary
 (čtverec, hvězda, křída) a vlastní tvary (smazat křížkem). *Tvar špičky*: velikost, tvrdost (jen kulatá špička, i v liště
 voleb), úhel, kulatost a rozestup (v násobcích šířky otisku). *Dynamika tvaru*: kolísání velikosti s nejmenším průměrem
 (platí i pro tlak pera), kolísání úhlu, úhel podle směru tahu, kolísání kulatosti. *Rozptyl*: posun otisků kolmo na tah
 (s *Obě osy* i podél), počet otisků v bodě a jeho kolísání. *Přenos*: kolísání krytí (strop krytí otisku jako u tlaku)
 a toku. Dole je náhled tahu, dvojklik na posuvník vrátí výchozí hodnotu, nabídka ≡ panelu má *Výchozí štětec*.
-Tužka tvrdost nepoužívá (kreslí vždy ostře). **Úpravy → Definovat štětec…** udělá tvar špičky ze sloučeného obrazu
+Tužka kreslí otisky na středy pixelů – s tvrdostí 100 % ostře, s nižší měkce. **Úpravy → Definovat štětec…** udělá tvar špičky ze sloučeného obrazu
 ve výběru (bez výběru z celého plátna): tmavé pixely kreslí, bílé a průhledné ne; tvar se ořízne na kresbu, delší strana
 má nejvýš 500 px, uloží se do knihovny v prohlížeči a štětec ho hned použije ve velikosti tvaru.
 
-**Tužka** kreslí bez vyhlazení (ostré pixely; *Automatické mazání* = tah začatý na barvě popředí kreslí barvou pozadí).
+**Tužka** kreslí bez vyhlazení (ostré pixely, s tvrdostí pod 100 % měkký okraj po pixelech; *Automatické mazání* = tah začatý na barvě popředí kreslí barvou pozadí).
 **Kouzelná guma** jedním klikem vymaže oblast podobné barvy. **Guma pozadí** maže v kruhu štětce jen barvu podobnou té pod
 středem štětce (křížek) – stačí vést střed po pozadí podél okraje objektu. Vzorkování průběžně / jednou (barva na začátku
 tahu) / barva pozadí, omezení souvislé / nesouvislé, tolerance (na okraji tolerance maže jen zčásti) a *Chránit barvu

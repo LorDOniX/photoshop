@@ -9,7 +9,7 @@ import { Layer } from './core/Layer';
 import { baseName } from './io/files';
 import { PROJECT_EXTENSION, loadProject } from './io/project';
 import { AutoSaver, deleteAutosave, listAutosaves } from './io/autosave';
-import { loadUserPatterns, loadUserTipShapes } from './io/library';
+import { loadUserBrushPresets, loadUserPatterns, loadUserTipShapes } from './io/library';
 import { isPsdFile, loadPsd } from './io/psd';
 import { BrushTool } from './tools/BrushTool';
 import { CropTool } from './tools/CropTool';
@@ -59,6 +59,7 @@ const prefs = loadPreferences();
 // Uživatelské vzorky z knihovny (asynchronně – vrstvy s nimi se překreslí, až se načtou).
 void loadUserPatterns();
 void loadUserTipShapes();
+loadUserBrushPresets();
 if (prefs.historyMemoryLimit) editor.setHistoryMemoryLimit(prefs.historyMemoryLimit);
 if (prefs.viewOptions) editor.setViewOptions(prefs.viewOptions);
 if (prefs.grid) editor.setGrid(prefs.grid);

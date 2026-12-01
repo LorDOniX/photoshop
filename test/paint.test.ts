@@ -18,6 +18,7 @@ import {
   tipShapeFromImage,
   unregisterTipShape,
 } from '../src/core/paint/brushTip';
+import { allBrushPresets, getBrushPreset, matchesPreset, onBrushPresetsChange, registerBrushPreset, unregisterBrushPreset } from '../src/core/paint/brushPresets';
 import { multiplyMasks, softenEdge } from '../src/core/paint/fill';
 import { buildLut, gradientParam, gradientStops, presetStops, renderGradient, reverseGradient, sampleGradient, snapAngle, twoColorGradient, type GradientDef } from '../src/core/paint/gradient';
 import { SelectionMask } from '../src/core/selection/SelectionMask';
@@ -311,5 +312,33 @@ describe('tvar a dynamika štětce', () => {
     expect(getTipShape('user:x')?.name).toBe('X');
     unregisterTipShape('user:x');
     expect(getTipShape('user:x')).toBeUndefined();
+  });
+});
+
+describe('předvolby štětce', () => {
+  it('vestavěné předvolby jsou platné a různé', () => {
+    const all = allBrushPresets();
+    expect(all.length).toBeGreaterThanOrEqual(7);
+    expect(new Set(all.map((p) => p.id)).size).toBe(all.length);
+    for (const p of all) {
+      expect(normalizeTip(p.tip)).toEqual(p.tip);
+      if (p.tip.shape) expect(getTipShape(p.tip.shape)).toBeDefined();
+    }
+    expect(matchesPreset(getBrushPreset('builtin:hard')!, 20, DEFAULT_TIP)).toBe(true);
+    expect(matchesPreset(getBrushPreset('builtin:hard')!, 21, DEFAULT_TIP)).toBe(false);
+    expect(matchesPreset(getBrushPreset('builtin:soft')!, 40, { ...DEFAULT_TIP, hardness: 0 })).toBe(true);
+  });
+
+  it('vlastní předvolba: normalizace, náhrada stejného id, smazání', () => {
+    let calls = 0;
+    const off = onBrushPresetsChange(() => calls++);
+    const p = registerBrushPreset({ id: 'user:p', name: 'P', size: 900, tip: { hardness: 5, scatter: 1 } });
+    expect([p.size, p.tip.hardness, p.tip.scatter, p.tip.roundness]).toEqual([500, 1, 1, 1]);
+    registerBrushPreset({ id: 'user:p', name: 'P2', size: 30, tip: {} });
+    expect(allBrushPresets().filter((x) => x.id === 'user:p').map((x) => x.name)).toEqual(['P2']);
+    unregisterBrushPreset('user:p');
+    expect(getBrushPreset('user:p')).toBeUndefined();
+    off();
+    expect(calls).toBe(3);
   });
 });

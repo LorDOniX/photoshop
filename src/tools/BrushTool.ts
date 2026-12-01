@@ -5,9 +5,9 @@ import type { Editor } from '../core/Editor';
 import type { BlendMode, Layer } from '../core/Layer';
 import { luminance, paintMaskValue } from '../core/mask';
 import { restoreAlpha } from '../core/paint/alpha';
-import { placeDabs, smoothTowards, type StrokePoint } from '../core/paint/dabs';
-import { createTipPaint, drawDabCap, drawTipDab, drawTipThumb, type TipPaint } from '../core/paint/brushDraw';
-import { dabSpacing, getTipShape, isPlainTip, tipDabs, tipReach, type BrushTip, type DabControls } from '../core/paint/brushTip';
+import { smoothTowards, type StrokePoint } from '../core/paint/dabs';
+import { isPlainTip } from '../core/paint/brushTip';
+import { DabStroke } from '../core/paint/dabStroke';
 import { maskToCanvas } from '../core/selection/raster';
 import type { Tool, ToolOptionsUI, ToolPointer } from './Tool';
 import { h } from '../ui/dom';
@@ -16,6 +16,7 @@ import { toHex } from '../core/color';
 import type { IconNode } from '../ui/icons';
 import { eyedropperOf } from './EyedropperTool';
 import { blendModeSelect, pressureToggles } from './optionParts';
+import { drawTipOutline, tipOptions } from './tipParts';
 
 /** Interval airbrushe (ms) – otisky přibývají, i když se kurzor nehýbe. */
 const AIRBRUSH_MS = 50;
@@ -42,19 +43,16 @@ interface Stroke {
   maskValue: number;
   /** Zamčená průhlednost – po každém úseku se vrací původní alfa. */
   lockAlpha: boolean;
-  /** Tah z otisků (tok, airbrush, tlak, tvar a dynamika špičky) místo souvislé čáry; vzdálenost do dalšího otisku. */
-  dabs: boolean;
-  nextDab: number;
-  /** Krytí jednoho otisku (otisky se v tahu sčítají až do krytí štětce). */
-  flow: number;
-  /** Tvar a dynamika špičky (stav na začátku tahu) a připravená špička v barvě tahu. */
-  tip: BrushTip;
-  paint: TipPaint;
-  controls: DabControls;
-  /** Směr tahu (radiány) – pro natočení podle tahu a rozptyl; drží se i při stání na místě. */
-  dir: number;
-  /** Strop krytí podle tlaku a kolísání krytí: šedá = nejvyšší hodnota v bodě (prolnutí Zesvětlit); null = bez stropu. */
-  capCtx: CanvasRenderingContext2D | null;
+  /**
+   * Tah z otisků (tok, airbrush, tlak, tvar a dynamika špičky) místo souvislé čáry – pak je `stroke` jeho plátno
+   * a výsledná stopa (se stropem krytí) je `dabs.output`.
+   */
+  dabs: DabStroke | null;
+  /**
+   * Ostrá tužka (tvrdost 100 %, tvar z obrázku) se po každém úseku zbaví poloprůhledného okraje. Měkká tužka
+   * okraj nemá (krytí k okraji klesá k nule), takže zůstane měkká.
+   */
+  harden: boolean;
   timer: number;
 }
 
@@ -114,8 +112,6 @@ export class BrushTool implements Tool {
     const { color, secondaryColor, brushSize, brushOpacity } = this.editor.settings;
     const isMask = target.kind === 'mask';
     const lockAlpha = !isMask && this.editor.isLocked(layer, 'lockTransparency');
-    const stroke = createCanvas(canvas.width, canvas.height);
-    const strokeCtx = get2d(stroke);
     // V masce na barvě tahu nezáleží (hodnotu určuje jas), jen na jeho alfě.
     // Guma se zamčenou průhledností maluje barvou pozadí (jako ve Photoshopu).
     const local = this.point(p, layer);
@@ -125,20 +121,21 @@ export class BrushTool implements Tool {
       if (px[3] > 0 && toHex({ r: px[0], g: px[1], b: px[2] }) === color.toLowerCase()) paint = secondaryColor;
     }
     const strokeColor = isMask ? '#fff' : lockAlpha && this.mode === 'eraser' ? secondaryColor : paint;
-    strokeCtx.strokeStyle = strokeCtx.fillStyle = strokeColor;
-    strokeCtx.lineWidth = this.mode === 'pencil' ? Math.max(1, Math.round(brushSize)) : brushSize;
-    strokeCtx.lineCap = 'round';
-    strokeCtx.lineJoin = 'round';
     const pencil = this.mode === 'pencil';
     // Tužka nemá tok ani airbrush (jen tlak na velikost a krytí).
     const flow = pencil ? 1 : this.flow;
     const airbrush = !pencil && this.airbrush;
     const tip = { ...this.editor.brushTip };
-    let capCtx: CanvasRenderingContext2D | null = null;
-    if (this.pressureOpacity || tip.opacityJitter > 0) {
-      capCtx = get2d(createCanvas(canvas.width, canvas.height));
-      capCtx.globalCompositeOperation = 'lighten';
-    }
+    const dabs =
+      flow < 1 || airbrush || this.pressureSize || this.pressureOpacity || !isPlainTip(tip)
+        ? new DabStroke(canvas.width, canvas.height, { tip, size: brushSize, color: strokeColor, flow, pressureSize: this.pressureSize, pressureOpacity: this.pressureOpacity, pencil })
+        : null;
+    const stroke = dabs?.canvas ?? createCanvas(canvas.width, canvas.height);
+    const strokeCtx = dabs?.ctx ?? get2d(stroke);
+    strokeCtx.strokeStyle = strokeCtx.fillStyle = strokeColor;
+    strokeCtx.lineWidth = pencil ? Math.max(1, Math.round(brushSize)) : brushSize;
+    strokeCtx.lineCap = 'round';
+    strokeCtx.lineJoin = 'round';
     const start: StrokePoint = { ...local, pressure: p.pressure };
     this.current = {
       layer,
@@ -156,24 +153,17 @@ export class BrushTool implements Tool {
       // Guma v masce kreslí barvou pozadí (jako ve Photoshopu).
       maskValue: luminance(this.mode === 'eraser' ? secondaryColor : color),
       lockAlpha,
-      dabs: flow < 1 || airbrush || this.pressureSize || this.pressureOpacity || !isPlainTip(tip),
-      nextDab: 0,
-      flow,
-      tip,
-      // Tužka má vždy ostrý okraj (tvrdost se neuplatní).
-      paint: createTipPaint(strokeCtx, tip, brushSize, strokeColor, pencil),
-      controls: { pressureSize: this.pressureSize, pressureOpacity: this.pressureOpacity },
-      dir: 0,
-      capCtx,
+      dabs,
+      harden: pencil && (tip.shape !== null || tip.hardness >= 1),
       timer: 0,
     };
     this.segment(start, start);
     if (airbrush) {
       this.current.timer = window.setInterval(() => {
         const s = this.current;
-        if (!s) return;
-        this.drawDab(s, s.last);
-        this.compose(s, this.dirtyRect(s, s.last, s.last));
+        if (!s?.dabs) return;
+        s.dabs.dab(s.last);
+        this.compose(s, s.dabs.reachRect(s.last, s.last));
       }, AIRBRUSH_MS);
     }
   }
@@ -214,69 +204,38 @@ export class BrushTool implements Tool {
     this.pointerUp();
   }
 
-  /** Otisky jednoho bodu tahu (dynamika špičky) s krytím toku; do stropu krytí šedá podle tlaku a kolísání. */
-  private drawDab(s: Stroke, d: StrokePoint): void {
-    for (const dab of tipDabs(d, s.dir, s.size, s.tip, s.controls, Math.random)) {
-      drawTipDab(s.strokeCtx, dab, s.paint, s.flow);
-      if (s.capCtx) drawDabCap(s.capCtx, dab, s.paint);
-    }
-  }
-
-  /** Obdélník úseku a → b (s dosahem otisků) oříznutý na plátno cíle. */
-  private dirtyRect(s: Stroke, a: { x: number; y: number }, b: { x: number; y: number }): Rect | null {
-    const r = tipReach(s.size, s.tip) + 2;
-    return clipRect(
-      { x: Math.min(a.x, b.x) - r, y: Math.min(a.y, b.y) - r, width: Math.abs(a.x - b.x) + r * 2, height: Math.abs(a.y - b.y) + r * 2 },
-      s.snapshot.width,
-      s.snapshot.height,
-    );
-  }
-
   private segment(a: StrokePoint, b: StrokePoint): void {
     const s = this.current;
     if (!s) return;
     if (s.dabs) {
-      if (a.x !== b.x || a.y !== b.y) s.dir = Math.atan2(b.y - a.y, b.x - a.x);
-      const { dabs, next } = placeDabs(a, b, dabSpacing(s.size, s.tip), s.nextDab);
-      s.nextDab = next;
-      for (const d of dabs) this.drawDab(s, d);
-      if (!dabs.length) return;
-    } else {
-      const ctx = s.strokeCtx;
-      if (a.x === b.x && a.y === b.y) {
-        ctx.beginPath();
-        ctx.arc(a.x, a.y, s.size / 2, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-      }
+      this.compose(s, s.dabs.segment(a, b));
+      return;
     }
-    this.compose(s, this.dirtyRect(s, a, b));
+    // Výchozí špička: souvislá čára.
+    const ctx = s.strokeCtx;
+    ctx.beginPath();
+    if (a.x === b.x && a.y === b.y) {
+      ctx.arc(a.x, a.y, s.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    const r = s.size / 2 + 2;
+    this.compose(s, { x: Math.min(a.x, b.x) - r, y: Math.min(a.y, b.y) - r, width: Math.abs(a.x - b.x) + r * 2, height: Math.abs(a.y - b.y) + r * 2 });
   }
 
-  /** Tah se strop krytí: alfa tahu × nejvyšší tlak v bodě (výřez jako samostatné plátno). */
-  private capped(s: Stroke, r: Rect): HTMLCanvasElement {
-    const img = s.strokeCtx.getImageData(r.x, r.y, r.width, r.height);
-    const cap = s.capCtx!.getImageData(r.x, r.y, r.width, r.height).data;
-    const d = img.data;
-    for (let i = 3; i < d.length; i += 4) d[i] = (d[i] * cap[i - 3]) / 255;
-    const out = createCanvas(r.width, r.height);
-    get2d(out).putImageData(img, 0, 0);
-    return out;
-  }
-
-  /** Přeskládá výřez cíle: původní stav + tah s krytím štětce (u masky hodnotou masky). */
-  private compose(s: Stroke, dirty: Rect | null): void {
+  /** Přeskládá výřez cíle (oříznutý na plátno): původní stav + tah s krytím štětce (u masky hodnotou masky). */
+  private compose(s: Stroke, rect: Rect | null): void {
+    const dirty = rect && clipRect(rect, s.snapshot.width, s.snapshot.height);
     if (!dirty) return;
     s.bounds = unionRect(s.bounds, dirty);
     const ctx = s.strokeCtx;
 
     // Přeskládání jen dotčené oblasti: původní stav + tah s krytím štětce.
     const { x, y, width, height } = dirty;
-    if (this.mode === 'pencil') hardenAlpha(ctx, x, y, width, height);
+    if (s.harden) hardenAlpha(ctx, x, y, width, height);
     if (s.selection) {
       // Ořez tahu výběrem – jen v dotčené oblasti (clip), zbytek tahu je už oříznutý.
       ctx.save();
@@ -287,7 +246,8 @@ export class BrushTool implements Tool {
       ctx.drawImage(s.selection, -s.layer.x, -s.layer.y);
       ctx.restore();
     }
-    const capped = s.capCtx ? this.capped(s, dirty) : null;
+    s.dabs?.update(dirty);
+    const output = s.dabs?.output ?? s.stroke;
     const lc = s.ctx;
     lc.save();
     lc.clearRect(x, y, width, height);
@@ -296,12 +256,11 @@ export class BrushTool implements Tool {
       lc.beginPath();
       lc.rect(x, y, width, height);
       lc.clip();
-      paintMaskValue(lc, capped ?? s.stroke, capped ? x : 0, capped ? y : 0, s.maskValue, s.opacity);
+      paintMaskValue(lc, output, 0, 0, s.maskValue, s.opacity);
     } else {
       lc.globalAlpha = s.opacity;
       lc.globalCompositeOperation = this.mode === 'eraser' ? (s.lockAlpha ? 'source-over' : 'destination-out') : this.blendMode;
-      if (capped) lc.drawImage(capped, x, y);
-      else lc.drawImage(s.stroke, x, y, width, height, x, y, width, height);
+      lc.drawImage(output, x, y, width, height, x, y, width, height);
     }
     lc.restore();
     if (s.lockAlpha) restoreAlpha(lc, x, y, get2d(s.snapshot).getImageData(x, y, width, height));
@@ -312,33 +271,7 @@ export class BrushTool implements Tool {
     if (!editor.pointer) return;
     const { x, y } = editor.viewport.toScreen(editor.pointer.x, editor.pointer.y);
     const r = Math.max(1, (editor.settings.brushSize / 2) * editor.viewport.zoom);
-    // Obrys špičky: elipsa podle úhlu a kulatosti, tvar z obrázku jako obdélník jeho poměru stran.
-    const tip = editor.brushTip;
-    const shape = tip.shape ? getTipShape(tip.shape) : undefined;
-    const rotation = tip.angleFollow ? 0 : (-tip.angle * Math.PI) / 180;
-    const outline = (grow: number) => {
-      ctx.beginPath();
-      if (shape) {
-        const k = r / Math.max(shape.width, shape.height);
-        const w = shape.width * k + grow;
-        const hh = shape.height * k * tip.roundness + grow;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(rotation);
-        ctx.rect(-w, -hh, w * 2, hh * 2);
-        ctx.restore();
-      } else {
-        ctx.ellipse(x, y, r + grow, Math.max(1, r * tip.roundness) + grow, rotation, 0, Math.PI * 2);
-      }
-      ctx.stroke();
-    };
-    ctx.save();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-    outline(0);
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-    outline(1);
-    ctx.restore();
+    drawTipOutline(ctx, editor, x, y, r);
   }
 
   createOptions(): ToolOptionsUI {
@@ -360,34 +293,20 @@ export class BrushTool implements Tool {
       unit: '%',
       onInput: (v) => editor.updateSettings({ brushOpacity: v / 100 }),
     });
-    // Náhled špičky – klik otevře panel Štětec; tvrdost kulaté špičky přímo v liště (jako ve Photopea).
-    const thumb = h('canvas', { class: 'brush-tip-thumb', width: 26, height: 26 });
-    const tipButton = h('button', { class: 'brush-tip-btn', type: 'button', title: 'Tvar a dynamika štětce (F5)', onClick: () => editor.actions.run('window.brush') }, thumb);
-    const hardness = new SliderField({
-      label: 'Tvrdost:',
-      value: Math.round(editor.brushTip.hardness * 100),
-      min: 0,
-      max: 100,
-      unit: '%',
-      onInput: (v) => editor.updateBrushTip({ hardness: v / 100 }),
-    });
-    const syncTip = () => {
-      drawTipThumb(thumb, { ...editor.brushTip, hardness: pencil ? 1 : editor.brushTip.hardness }, '#ddd');
-      hardness.setValue(Math.round(editor.brushTip.hardness * 100));
-    };
-    syncTip();
+    // Náhled špičky (otevře panel Štětec) a tvrdost přímo v liště (jako ve Photopea).
+    const tipParts = tipOptions(editor);
     const sync = () => {
       size.setValue(editor.settings.brushSize);
       opacity.setValue(Math.round(editor.settings.brushOpacity * 100));
     };
-    const unsubscribers = [editor.on('settings', sync), editor.on('brushTip', syncTip)];
+    const unsubscribers = [editor.on('settings', sync), tipParts.dispose];
 
     const element = h(
       'div',
       { class: 'tool-options' },
-      tipButton,
+      tipParts.elements[0],
       size.element,
-      pencil ? null : hardness.element,
+      tipParts.elements[1],
       this.mode !== 'eraser' ? blendModeSelect(this.blendMode, (v) => (this.blendMode = v)) : selectField('Režim:', ['Štětec', 'Tužka']),
       opacity.element,
       pencil ? checkbox('Automatické mazání', this.autoErase, (v) => (this.autoErase = v)) : null,
@@ -406,7 +325,7 @@ export class BrushTool implements Tool {
   }
 }
 
-/** Tužka: tah bez vyhlazení – poloprůhledné okraje se buď plně vybarví, nebo zmizí. */
+/** Ostrá tužka: tah bez vyhlazení – poloprůhledné okraje se buď plně vybarví, nebo zmizí. */
 function hardenAlpha(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number): void {
   const img = ctx.getImageData(x, y, width, height);
   const d = img.data;

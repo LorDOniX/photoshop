@@ -1,7 +1,8 @@
 import type { Editor } from '../core/Editor';
 import { createId } from '../core/id';
 import { MAX_TIP_SIZE, registerTipShape, tipShapeFromImage } from '../core/paint/brushTip';
-import { addUserTipShape } from '../io/library';
+import { registerBrushPreset } from '../core/paint/brushPresets';
+import { addUserBrushPreset, addUserTipShape } from '../io/library';
 import { showForm, showMessage } from '../ui/dialogs';
 
 let counter = 1;
@@ -36,4 +37,23 @@ export async function defineBrush(editor: Editor): Promise<void> {
   }
   editor.updateBrushTip({ shape: shape.id });
   editor.updateSettings({ brushSize: Math.max(1, Math.min(500, Math.max(shape.width, shape.height))) });
+}
+
+let presetCounter = 1;
+
+/** Nová předvolba štětce: aktuální velikost, tvar a dynamika pod zadaným názvem (panel Štětec). */
+export async function newBrushPreset(editor: Editor): Promise<void> {
+  const v = await showForm('Nová předvolba štětce', [
+    { kind: 'note', key: 'info', label: `Uloží velikost (${editor.settings.brushSize} px), tvar a dynamiku štětce.` },
+    { kind: 'text', key: 'name', label: 'Název', value: `Předvolba ${presetCounter}`, required: true },
+  ]);
+  if (!v) return;
+  presetCounter++;
+  const preset = { id: `user:${createId()}`, name: String(v.name).trim() || 'Předvolba', size: editor.settings.brushSize, tip: { ...editor.brushTip } };
+  try {
+    addUserBrushPreset(preset);
+  } catch (e) {
+    registerBrushPreset(preset);
+    await showMessage('Nová předvolba štětce', [(e as Error).message, 'Předvolba půjde použít do zavření stránky.']);
+  }
 }

@@ -646,9 +646,9 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   na průměr; otisk se kreslí s transformací (posun, natočení, měřítko × kulatost). Strop krytí: elipsa, u tvaru jeho
   obrys v šedé (64 úrovní, kešované). Náhled špičky a esovitý náhled tahu pro panel.
 - BrushTool: špička se bere z `editor.brushTip` na začátku tahu; tah z otisků i při jiné než výchozí špičce (výchozí
-  dál kreslí souvislou čarou), směr tahu se drží pro natočení a rozptyl, strop krytí i pro kolísání krytí. Tužka má
-  vždy ostrý okraj. Obrys kurzoru podle úhlu a kulatosti (tvar jako obdélník). V liště voleb náhled špičky (otevře
-  panel) a *Tvrdost* (ne u tužky).
+  dál kreslí souvislou čarou), směr tahu se drží pro natočení a rozptyl, strop krytí i pro kolísání krytí. Tužka kreslí
+  otisky na středy pixelů; ostrá (tvrdost 100 %, tvar z obrázku) se zbaví poloprůhledného okraje, měkká ne. Obrys
+  kurzoru podle úhlu a kulatosti (tvar jako obdélník). V liště voleb náhled špičky (otevře panel) a *Tvrdost*.
 - Editor: `brushTip` + `updateBrushTip` (událost `brushTip`), ukládá se do předvoleb hned při změně. Akce
   `window.brush` (F5), `brush.softer` / `brush.harder` (Shift+[ / ], po 25 %), `brush.reset`, `edit.defineBrush`.
 - ui/BrushPanel.ts: záložka Štětec ve spodní skupině doku – mřížka špiček (kulatá tvrdá / měkká, tvary, vlastní
@@ -658,9 +658,30 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
 - Testy: výchozí špička, normalizace, tlak a kolísání velikosti s nejmenším průměrem, úhel / směr tahu / kulatost,
   rozptyl kolmo i oběma osami, počet, kolísání krytí a toku, rozestup, průběh měkkosti, generátor se semínkem,
   tvar z obrazu (tmavé kreslí, ořez, zmenšení), registr. E2e: výchozí tah beze změny, měkká vs. tvrdá špička, kulatost
-  a úhel, úhel podle směru tahu, rozptyl, tvar čtverec, kolísání krytí a velikosti, tužka jen ostré pixely, guma
+  a úhel, úhel podle směru tahu, rozptyl, tvar čtverec, kolísání krytí a velikosti, ostrá tužka jen plné pixely, měkká tužka souměrná kolem středu pixelu, guma
   s měkkou špičkou a zpět, měkká špička v masce, Shift+[ / ], F5 a panel (číslo, výběr tvaru), zapamatování po obnovení
   stránky, Definovat štětec (60 × 20 px, velikost 60) a jeho zachování po obnovení a smazání; regrese toku a tlaku z 0.31.
+
+## Verze 0.33 – Špička a tlak u razítek a retuše, předvolby štětce (hotovo)
+
+- paint/dabStroke.ts: `DabStroke` – stopa z otisků špičky vytažená ze štětce (rozestup, směr tahu, dynamika, tok,
+  strop krytí pro tlak a kolísání krytí, tužka na středy pixelů); `output` = stopa × strop, `update(výřez)` ho obnoví
+  po kreslení a ořezu výběrem, `reachRect` = dosah úseku. Používá ji štětec, guma, tužka i razítka.
+- tools/tipParts.ts: sdílený náhled špičky + *Tvrdost* do lišty voleb a obrys špičky u kurzoru.
+- StampTool (razítko, vzorkové razítko, retušovací a bodový retušovací štětec): bílá stopa z otisků špičky panelu
+  Štětec, *Tok* (razítka), tlak pera na krytí a velikost; s výchozí špičkou, tokem 100 % a bez tlaku dál souvislá čára.
+  Klonování, vzorek, maska i retušování berou výslednou stopu (měkký okraj = plynulé napojení).
+- RetouchTool (rozostření, zostření, rozmazání, zesvětlení, ztmavení, houba): tlak pera řídí sílu (stopa drží nejsilnější
+  otisk, takže slabší tlak efekt nezesílí; u rozmazání násobí sílu) a velikost (poloměr otisku). Tvrdost zůstává vlastní.
+- paint/brushPresets.ts: předvolby = název, velikost a špička; 7 vestavěných (kulatý tvrdý / měkký, kaligrafický, sprej,
+  hvězdičky, křída, lístky), vlastní v registru (normalizace, náhrada stejného id), `matchesPreset` pro zvýraznění.
+  io/library.ts ukládá vlastní předvolby (`presets`), akce `brush.newPreset` (tlačítko + a nabídka panelu).
+- BrushPanel: oddíl Předvolby (náhledy tahu 3 vedle sebe, smazání křížkem, + = nová z aktuálního nastavení).
+- Testy: předvolby (platnost vestavěných, shoda, normalizace, náhrada, smazání, události). E2e: razítko s výchozí
+  špičkou beze změny, měkká špička, tok (jeden otisk 30 %, tři 66 %), tlak krytí 50 % i po přejetí a tlak velikosti,
+  tvar čtverec, vzorkové razítko s měkkou špičkou a tlakem, bodový i obyčejný retušovací štětec s měkkou špičkou,
+  ztmavení s tlakem síly a velikosti, rozmazání s tlakem, předvolby v panelu (výběr, zvýraznění, nová, po obnovení
+  stránky, smazání); regrese štětce z 0.31 a 0.32.
 
 ## Plán dalších verzí
 
@@ -668,7 +689,7 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
 - Rychlý výběr ve workeru (každý bod tahu je malá výplň – zatím stačí hlavní vlákno); úpravy obrazu po pruzích.
 - Obrys (kontura) úkosu, záře a saténu; vzorek jako zdroj plechovky a štětce; styly skupin.
 - Svislý text, styly odstavce.
-- Retušování ve workeru; tlak pera, tvar a dynamika špičky i u razítka a nástrojů retuše; předvolby štětce
-  (uložené kombinace tvaru a dynamiky), barevná dynamika, textura a duální štětec.
+- Retušování ve workeru; tvar špičky i u rozostření / ztmavení… (zatím vlastní kulatá s tvrdostí), tlak u gumy pozadí
+  a nahrazení barvy; barevná dynamika, textura a duální štětec; předvolby nástrojů (i s režimem, krytím a tokem).
 - Řezy podle vrstev (řez z obsahu vrstvy, který se posouvá s ní), zamknutí řezů; perspektivní oříznutí.
 - Výkon dál: předskládání i uvnitř skupin s krytím / režimem / maskou (izolovaná skupina), případně WebGL.

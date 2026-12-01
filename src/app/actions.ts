@@ -2,7 +2,7 @@ import { adjustmentActions, editAdjustmentLayer } from './adjustments';
 import { editFillLayer, fillLayerActions } from './fillLayers';
 import { filterActions } from './filters';
 import { definePattern, fillWithPattern } from './patternActions';
-import { defineBrush } from './brushActions';
+import { defineBrush, newBrushPreset } from './brushActions';
 import type { Action } from '../core/actions';
 import type { Editor, ViewOptions } from '../core/Editor';
 import { createBlankDocument } from '../core/ImageDocument';
@@ -856,6 +856,11 @@ export function registerActions(editor: Editor, app: AppContext): void {
       label: 'Tvrdší štětec',
       shortcuts: ['Shift+]'],
       run: () => editor.updateBrushTip({ hardness: Math.min(1, Math.floor(editor.brushTip.hardness * 4 + 1e-9) / 4 + 0.25) }),
+    },
+    {
+      id: 'brush.newPreset',
+      label: 'Nová předvolba štětce…',
+      run: () => void newBrushPreset(editor),
     },
     {
       id: 'brush.reset',

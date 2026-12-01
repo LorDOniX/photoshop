@@ -24,14 +24,14 @@ export interface TipPaint {
 const SOFT_STOPS = 12;
 
 /**
- * Špička pro tah: `ctx` = plátno, do kterého se bude kreslit (přechod patří kontextu), `hard` vynutí ostrý
- * okraj (tužka). Neznámý tvar (smazaný z knihovny) kreslí jako kulatá špička.
+ * Špička pro tah: `ctx` = plátno, do kterého se bude kreslit (přechod patří kontextu). Neznámý tvar (smazaný
+ * z knihovny) kreslí jako kulatá špička.
  */
-export function createTipPaint(ctx: CanvasRenderingContext2D, tip: BrushTip, size: number, color: string, hard = false): TipPaint {
+export function createTipPaint(ctx: CanvasRenderingContext2D, tip: BrushTip, size: number, color: string): TipPaint {
   const radius = Math.max(0.5, size / 2);
   const shape = tip.shape ? getTipShape(tip.shape) : undefined;
   if (shape) return { radius, color, gradient: null, image: tipImage(shape, size, color), capImages: new Map() };
-  if (hard || tip.hardness >= 1) return { radius, color, gradient: null, image: null, capImages: new Map() };
+  if (tip.hardness >= 1) return { radius, color, gradient: null, image: null, capImages: new Map() };
   const { r, g, b } = parseHex(color);
   const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
   gradient.addColorStop(0, `rgba(${r},${g},${b},1)`);

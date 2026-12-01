@@ -2,12 +2,13 @@ import { X } from 'lucide';
 import type { Editor } from '../core/Editor';
 import { drawStrokePreview, drawTipThumb } from '../core/paint/brushDraw';
 import { allTipShapes, DEFAULT_TIP, onTipShapesChange, type BrushTip } from '../core/paint/brushTip';
-import { removeUserTipShape } from '../io/library';
+import { allBrushPresets, matchesPreset, onBrushPresetsChange, type BrushPreset } from '../core/paint/brushPresets';
+import { removeUserBrushPreset, removeUserTipShape } from '../io/library';
 import { h } from './dom';
 import { icon } from './icons';
 
 /*
- * Panel Štětec (F5, Okno → Štětec, ikona v doku): špičky (kulaté a tvary z obrázku), tvar špičky,
+ * Panel Štětec (F5, Okno → Štětec, ikona v doku): předvolby, špičky (kulaté a tvary z obrázku), tvar špičky,
  * dynamika tvaru, rozptyl a přenos. Nastavení sdílí Štětec, Guma a Tužka a pamatuje si ho prohlížeč.
  */
 
@@ -33,11 +34,14 @@ const ROUND_TIPS: Array<{ title: string; hardness: number }> = [
 export class BrushPanel {
   readonly element: HTMLElement;
   private readonly tips: HTMLElement;
+  private readonly presets: HTMLElement;
+  private presetButtons: Array<{ preset: BrushPreset; button: HTMLElement }> = [];
   private readonly preview: HTMLCanvasElement;
   private readonly updaters: Array<() => void> = [];
 
   constructor(private readonly editor: Editor) {
     this.tips = h('div', { class: 'brush-tips' });
+    this.presets = h('div', { class: 'brush-presets' });
     this.preview = h('canvas', { class: 'brush-preview', width: 240, height: 64 });
     const section = (title: string, ...rows: HTMLElement[]) => h('div', { class: 'brush-section' }, h('div', { class: 'brush-section-title' }, title), ...rows);
     this.element = h(
@@ -47,6 +51,7 @@ export class BrushPanel {
       h(
         'div',
         { class: 'brush-settings' },
+        section('Předvolby', this.presets),
         section(
           'Tvar špičky',
           this.slider({ key: 'size', label: 'Velikost', min: 1, max: 500, unit: 'px', scale: 1 }),
@@ -80,7 +85,15 @@ export class BrushPanel {
     );
     editor.on('brushTip', () => this.update());
     editor.on('settings', () => this.update());
-    onTipShapesChange(() => this.update());
+    onTipShapesChange(() => {
+      this.renderPresets();
+      this.update();
+    });
+    onBrushPresetsChange(() => {
+      this.renderPresets();
+      this.update();
+    });
+    this.renderPresets();
     this.update();
   }
 
@@ -140,12 +153,53 @@ export class BrushPanel {
   update(): void {
     for (const u of this.updaters) u();
     this.renderTips();
+    const { brushSize } = this.editor.settings;
+    for (const { preset, button } of this.presetButtons) button.classList.toggle('active', matchesPreset(preset, brushSize, this.editor.brushTip));
     const w = Math.round(this.preview.clientWidth * (window.devicePixelRatio || 1));
     if (w > 0 && w !== this.preview.width) {
       this.preview.width = w;
       this.preview.height = Math.round(64 * (window.devicePixelRatio || 1));
     }
     drawStrokePreview(this.preview, this.editor.brushTip, this.editor.settings.brushSize, '#e8e8e8');
+  }
+
+  /** Předvolby: náhled tahu každé předvolby, vlastní jdou smazat křížkem; tlačítko + uloží aktuální nastavení. */
+  private renderPresets(): void {
+    const editor = this.editor;
+    this.presetButtons = allBrushPresets().map((preset) => {
+      const canvas = h('canvas', { width: 76, height: 26 });
+      drawStrokePreview(canvas, preset.tip, preset.size, '#e8e8e8');
+      const button = h(
+        'button',
+        {
+          class: 'brush-preset',
+          type: 'button',
+          title: `${preset.name} (${preset.size} px)`,
+          onClick: () => {
+            editor.updateBrushTip({ ...preset.tip });
+            editor.updateSettings({ brushSize: preset.size });
+          },
+        },
+        canvas,
+        preset.builtin
+          ? null
+          : h(
+              'span',
+              {
+                class: 'brush-tip-remove',
+                title: 'Smazat předvolbu',
+                onClick: (e: MouseEvent) => {
+                  e.stopPropagation();
+                  removeUserBrushPreset(preset.id);
+                },
+              },
+              icon(X, 10),
+            ),
+      );
+      return { preset, button };
+    });
+    const add = h('button', { class: 'brush-preset brush-preset-add', type: 'button', title: 'Nová předvolba z aktuálního nastavení', onClick: () => editor.actions.run('brush.newPreset') }, '+');
+    this.presets.replaceChildren(...this.presetButtons.map((b) => b.button), add);
   }
 
   /** Seznam špiček: kulatá tvrdá a měkká, vestavěné tvary, vlastní tvary (smazat křížkem). */

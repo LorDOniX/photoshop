@@ -297,7 +297,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     maskContext: ['mask.toggle', 'mask.delete', 'mask.apply', '-', 'mask.toSelection'],
     panels: {
       history: ['history.clear', todo('Nový snímek')],
-      brush: ['edit.defineBrush', 'brush.reset'],
+      brush: ['brush.newPreset', 'edit.defineBrush', '-', 'brush.reset'],
       swatches: [todo('Přidat barvu popředí'), todo('Načíst vzorník…'), todo('Obnovit výchozí')],
       layers: [
         todo('Filtr'),

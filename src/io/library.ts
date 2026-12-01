@@ -1,10 +1,11 @@
 import { createCanvas, get2d } from '../core/canvas';
 import type { GradientDef } from '../core/paint/gradient';
 import { patternCanvas, registerPattern, unregisterPattern, type PatternDef } from '../core/patterns';
-import { registerTipShape, unregisterTipShape, type TipShape } from '../core/paint/brushTip';
+import { registerTipShape, unregisterTipShape, type BrushTip, type TipShape } from '../core/paint/brushTip';
+import { registerBrushPreset, unregisterBrushPreset, type BrushPreset } from '../core/paint/brushPresets';
 
 /*
- * Uživatelská knihovna přechodů, vzorků a tvarů štětce, uložená v prohlížeči (localStorage). Vzorky a tvary
+ * Uživatelská knihovna přechodů, vzorků, tvarů a předvoleb štětce, uložená v prohlížeči (localStorage). Vzorky a tvary
  * jsou jako PNG (data URL, tvar = alfa). Nedostupné nebo plné úložiště se ohlásí výjimkou při ukládání; čtení selže tiše.
  */
 
@@ -14,15 +15,16 @@ interface StoredLibrary {
   gradients: Array<{ name: string; def: GradientDef }>;
   patterns: Array<{ id: string; name: string; png: string }>;
   tips: Array<{ id: string; name: string; png: string }>;
+  presets: Array<{ id: string; name: string; size: number; tip: Partial<BrushTip> }>;
 }
 
 function read(): StoredLibrary {
   try {
     const raw = localStorage.getItem(KEY);
     const lib = raw ? (JSON.parse(raw) as Partial<StoredLibrary>) : {};
-    return { gradients: lib.gradients ?? [], patterns: lib.patterns ?? [], tips: lib.tips ?? [] };
+    return { gradients: lib.gradients ?? [], patterns: lib.patterns ?? [], tips: lib.tips ?? [], presets: lib.presets ?? [] };
   } catch {
-    return { gradients: [], patterns: [], tips: [] };
+    return { gradients: [], patterns: [], tips: [], presets: [] };
   }
 }
 
@@ -127,5 +129,33 @@ export function removeUserTipShape(id: string): void {
     write(lib);
   } catch {
     // Bez úložiště tvar zmizí jen do zavření stránky.
+  }
+}
+
+// ---- předvolby štětce ----
+
+/** Načte uložené předvolby štětce do registru (při startu aplikace). */
+export function loadUserBrushPresets(): void {
+  for (const p of read().presets) {
+    if (p && typeof p.id === 'string' && typeof p.name === 'string') registerBrushPreset(p);
+  }
+}
+
+/** Uloží předvolbu do knihovny a zaregistruje ji (při plném úložišti zaregistruje a vyhodí výjimku). */
+export function addUserBrushPreset(p: BrushPreset): void {
+  registerBrushPreset(p);
+  const lib = read();
+  lib.presets.push({ id: p.id, name: p.name, size: p.size, tip: p.tip });
+  write(lib);
+}
+
+export function removeUserBrushPreset(id: string): void {
+  unregisterBrushPreset(id);
+  const lib = read();
+  lib.presets = lib.presets.filter((p) => p.id !== id);
+  try {
+    write(lib);
+  } catch {
+    // Bez úložiště předvolba zmizí jen do zavření stránky.
   }
 }
