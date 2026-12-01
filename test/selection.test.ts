@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { floodSelect, growSelection } from '../src/core/selection/floodFill';
-import { findLiveWire } from '../src/core/selection/livewire';
+import { computeEdgeMap, findLiveWire, snapToEdge } from '../src/core/selection/livewire';
+import { floodSelectAsync, liveWireAsync, snapToEdgeAsync } from '../src/core/selection/selectionCompute';
+import { SelectionState } from '../src/core/selection/selectionJobs';
 import { SelectionMask } from '../src/core/selection/SelectionMask';
 
 const W = 20;
@@ -99,5 +101,54 @@ describe('findLiveWire (magnetické laso)', () => {
     expect(path.slice(0, 2)).toEqual([2, 2]);
     expect(path.slice(-2)).toEqual([17, 17]);
     for (let i = 0; i < path.length; i += 2) expect(path[i + 1] === 2 || path[i] === 17).toBe(true);
+  });
+});
+
+describe('výběr na pozadí (výběrový worker)', () => {
+  /** Obraz 40 × 30: tmavý obdélník 10..29 × 8..21 na světlém pozadí, vlevo nahoře samostatný tmavý bod. */
+  const picture = () => {
+    const w = 40;
+    const h = 30;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const dark = (x >= 10 && x < 30 && y >= 8 && y < 22) || (x === 2 && y === 2);
+        data.set(dark ? [20, 30, 40, 255] : [230, 220, 210, 255], (y * w + x) * 4);
+      }
+    return { data, width: w, height: h };
+  };
+
+  it('stav workeru počítá totéž co funkce na hlavním vlákně', () => {
+    const img = picture();
+    const s = new SelectionState();
+    s.handle({ type: 'image', imageId: 1, ...img });
+    const flood = s.handle({ type: 'flood', id: 1, imageId: 1, x: 15, y: 10, tolerance: 10, contiguous: true })!;
+    expect(Array.from(flood.mask!)).toEqual(Array.from(floodSelect(img.data, 40, 30, 15, 10, 10, true).data));
+    const edges = computeEdgeMap(img.data, 40, 30);
+    const snap = s.handle({ type: 'snap', id: 2, imageId: 1, x: 12, y: 12, radius: 5, minEdge: 20 })!;
+    expect(snap.point).toEqual(snapToEdge(edges, 40, 30, 12, 12, 5, 20));
+    const wire = s.handle({ type: 'wire', id: 3, imageId: 1, fx: 10, fy: 8, tx: 28, ty: 23, snapRadius: 3, minEdge: 20, margin: 6 })!;
+    const t = snapToEdge(edges, 40, 30, 28, 23, 3, 20);
+    expect(wire.point).toEqual(t);
+    expect(Array.from(wire.path!)).toEqual(findLiveWire(edges, 40, 30, 10, 8, t.x, t.y, { margin: 6, minEdge: 20 }));
+    // Požadavek k jinému (zastaralému) obrazu se odmítne.
+    expect(s.handle({ type: 'flood', id: 4, imageId: 2, x: 0, y: 0, tolerance: 0, contiguous: true })!.error).toBeTruthy();
+    s.handle({ type: 'clear' });
+    expect(s.imageId).toBe(-1);
+  });
+
+  it('bez Web Workeru se výběr spočítá na hlavním vlákně (stejné API)', async () => {
+    const img = picture() as unknown as ImageData;
+    const contiguous = await floodSelectAsync(img, 15, 10, 10, true);
+    expect(contiguous.bounds()).toEqual({ x: 10, y: 8, width: 20, height: 14 });
+    // Nesouvislá hůlka přibere i samostatný bod.
+    const all = await floodSelectAsync(img, 15, 10, 10, false);
+    expect(all.get(2, 2)).toBe(255);
+    expect(contiguous.get(2, 2)).toBe(0);
+    const snapped = await snapToEdgeAsync(img, 12, 12, 5, 20);
+    expect(Math.min(Math.abs(snapped.x - 10), Math.abs(snapped.y - 8))).toBeLessThanOrEqual(1);
+    const { path, target } = await liveWireAsync(img, { x: 10, y: 8 }, { x: 29, y: 21 }, { snapRadius: null, minEdge: 20, margin: 6 });
+    expect(path.slice(0, 2)).toEqual([10, 8]);
+    expect(target).toEqual({ x: 29, y: 21 });
   });
 });

@@ -4,6 +4,8 @@ import { runJob, type Job } from './jobs';
 
 interface WorkerRequest {
   id: number;
+  /** Pořadí části úkolu (pruh) – vrací se zpět, aby šly výsledky složit. */
+  part: number;
   data: Uint8ClampedArray;
   width: number;
   height: number;
@@ -11,11 +13,11 @@ interface WorkerRequest {
 }
 
 self.onmessage = (e: MessageEvent<WorkerRequest>) => {
-  const { id, data, width, height, job } = e.data;
+  const { id, part, data, width, height, job } = e.data;
   try {
     const out = runJob({ data, width, height }, job);
-    (self as unknown as Worker).postMessage({ id, data: out }, [out.buffer]);
+    (self as unknown as Worker).postMessage({ id, part, data: out }, [out.buffer]);
   } catch (err) {
-    (self as unknown as Worker).postMessage({ id, error: String(err) });
+    (self as unknown as Worker).postMessage({ id, part, error: String(err) });
   }
 };

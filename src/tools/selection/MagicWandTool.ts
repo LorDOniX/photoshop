@@ -1,12 +1,16 @@
 import { Wand } from 'lucide';
 import type { Editor } from '../../core/Editor';
-import { floodSelect } from '../../core/selection/floodFill';
 import { samplePixels } from '../../core/selection/raster';
+import { floodSelectAsync } from '../../core/selection/selectionCompute';
+import { withBusy } from '../../ui/busy';
 import type { Tool, ToolOptionsUI, ToolPointer } from '../Tool';
 import { selectionOptionsUI } from './selectionOptions';
 import { nudgeSelection } from './outlineMove';
 
-/** Kouzelná hůlka – vybere oblast podobné barvy (tolerance, souvislé, ze všech vrstev). */
+/**
+ * Kouzelná hůlka – vybere oblast podobné barvy (tolerance, souvislé, ze všech vrstev). Výplň se počítá
+ * ve výběrovém workeru; u velkého obrázku se mezitím ukáže indikátor a vstup se pozdrží.
+ */
 export class MagicWandTool implements Tool {
   readonly id = 'magic-wand';
   readonly name = 'Kouzelná hůlka';
@@ -18,7 +22,7 @@ export class MagicWandTool implements Tool {
 
   pointerDown(p: ToolPointer): void {
     if (p.button !== 0) return;
-    const { doc, selectionOptions: o } = this.editor;
+    const { doc } = this.editor;
     const mode = this.editor.selectionModeFor(p);
     const x = Math.floor(p.x);
     const y = Math.floor(p.y);
@@ -26,9 +30,14 @@ export class MagicWandTool implements Tool {
       if (mode === 'replace') this.editor.deselect();
       return;
     }
+    const o = this.editor.selectionOptions;
     const img = samplePixels(doc, o.sampleAll);
-    const shape = floodSelect(img.data, doc.width, doc.height, x, y, o.tolerance, o.contiguous);
-    this.editor.applySelectionShape(shape, mode, this.name);
+    void withBusy(floodSelectAsync(img, x, y, o.tolerance, o.contiguous), 'Vybírám…')
+      .then((shape) => {
+        // Mezitím přepnutá záložka – výsledek patří jinému dokumentu.
+        if (this.editor.doc === doc) this.editor.applySelectionShape(shape, mode, this.name);
+      })
+      .catch((err) => console.error(err));
   }
 
   createOptions(): ToolOptionsUI {

@@ -95,6 +95,8 @@ s původním stavem (krytí a režim) – jen dokud je posledním krokem histori
 obrázků (nad 0,6 Mpx ve výběru) ukazuje náhled během změn nejdřív zmenšenou verzi a po čtvrt sekundy bez změn plné rozlišení;
 *OK* vždy počítá v plném rozlišení. Totéž platí pro úpravy obrazu. Filtry i úpravy se počítají na pozadí (Web Worker), takže
 rozhraní během výpočtu nezamrzá; když potvrzení trvá déle, ukáže se „Počítám…“ a do konce výpočtu se nedá nic dělat.
+Velké filtry, které závisí jen na okolí pixelu (rozostření, medián, doostření, horní propust, hrany, reliéf, solarizace,
+barva do alfy), se od 1 Mpx dělí na vodorovné pruhy a počítají ve více workerech najednou (podle počtu jader, nejvýš 6).
 
 **Vrstvy úprav** (Vrstva → Nová vrstva úprav, nebo tlačítko s půlkruhem dole v panelu Vrstvy): stejné úpravy jako v Obraz →
 Úpravy, ale nedestruktivně – vrstva upraví všechno pod sebou a jde kdykoli změnit (dvojklik na její ikonu v panelu nebo
@@ -208,7 +210,8 @@ obsahu vrstvy) barvou popředí – uvnitř, na střed nebo vně, s kulatými ro
 **Velké obrázky a paměť:** při úpravách se překresluje jen změněná oblast a vrstvy pod / nad upravovanou vrstvou se drží
 předskládané, takže kreslení zůstává plynulé i u velkých dokumentů s mnoha vrstvami. Historie drží kopie pixelů – nad limitem
 (výchozí 1 GB na dokument, Úpravy → Předvolby, `Ctrl+K`) se zahazují nejstarší kroky; panel Historie ukazuje obsazenou paměť,
-v jeho nabídce ≡ je *Vymazat historii*.
+v jeho nabídce ≡ je *Vymazat historii*. Kouzelná hůlka a magnetické laso (mapa hran, přichycení, hledání cesty) se počítají
+ve vlastním workeru, který si drží obraz dokumentu – laso tak zůstává plynulé i u velkých fotek.
 
 **Automatické ukládání:** dokumenty s neuloženými změnami se průběžně (pár sekund po poslední úpravě a při odchodu ze stránky)
 zálohují do úložiště prohlížeče. Po pádu nebo zavření bez uložení editor při dalším spuštění nabídne jejich obnovu.

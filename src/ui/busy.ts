@@ -1,4 +1,5 @@
 import { computing } from '../core/compute';
+import { selectionPending } from '../core/selection/selectionCompute';
 import { h } from './dom';
 
 /*
@@ -45,6 +46,6 @@ export async function withBusy<T>(work: Promise<T>, label = 'Počítám…'): Pr
 
 /** Splní se, až nic nepočítá na pozadí ani na výsledek nečeká rozhraní (testy, automatizace). */
 export async function idle(): Promise<void> {
-  while (isBusy() || computing()) await new Promise((r) => setTimeout(r, 10));
+  while (isBusy() || computing() || selectionPending()) await new Promise((r) => setTimeout(r, 10));
   await new Promise((r) => requestAnimationFrame(() => r(undefined)));
 }

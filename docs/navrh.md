@@ -547,10 +547,36 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   rozměry a názvy), projekt a PSD tam a zpět, řezy po otočení / oříznutí / změně velikosti, narovnání v Oříznutí
   (rozměry, Esc, opakování bez dalšího kroku, Enter, neprůhledné rohy).
 
+## Verze 0.28 – Výpočty ve více workerech, výběr na pozadí (hotovo)
+
+- core/jobs.ts: `splitJob` / `mergeStrips` – filtr závislý jen na okolí pixelu (rozostření gaussovské, rámečkové
+  a pohybem, medián, odstranění šumu, doostření, maska rozostření, horní propust, hrany, reliéf, solarizace, barva
+  do alfy) se rozdělí na vodorovné pruhy výstupu (nejméně 64 řádků) se vstupem přesahujícím o `filterReach`. Filtry podle
+  celé oblasti (zkroucení, polární souřadnice, mozaika, posun, průměr, radiální rozostření), mraky a šum (posloupnost
+  náhodných čísel) se nedělí.
+- core/compute.ts: skupina workerů (počet jader − 1, nejvýš 6). Úkol nad 1 Mpx se rozdělí do pruhů a pošle všem workerům
+  najednou, výsledky se složí do kopie vstupu; jinak jeden worker jako dřív. Pravidla zůstala: platí jen nejnovější
+  požadavek, rozpracovaný výpočet se po 100 ms přeruší (ukončí se celá skupina), bez workerů se počítá na hlavním vlákně.
+  Měřeno na 4000 × 3000 (16 jader): Gauss 8 px 857 → 462 ms, medián 3 px 1573 → 574 ms, maska rozostření 1208 → 552 ms,
+  výsledek se od výpočtu vcelku neliší o víc než 1 (průběžné svislé součty ve float32 začínají v pruhu jinde).
+- core/selection/selectionJobs.ts + selectionWorker.ts + selectionCompute.ts: výběrový worker drží poslední obraz
+  dokumentu (id podle instance `ImageData` z `samplePixels` – kopie se pošle jen po změně dokumentu, předáním bez dalšího
+  kopírování) a jeho mapu hran (Sobel jen jednou); po minutě bez použití obraz uvolní. Požadavky: výplň (kouzelná hůlka),
+  přichycení k hraně, livewire s přichycením cíle. Bez workeru stejný kód na hlavním vlákně; `idle()` čeká i na výběr.
+- Kouzelná hůlka: výplň ve workeru s indikátorem „Vybírám…“ (u velkých obrázků), výsledek se zahodí po přepnutí záložky.
+- Magnetické laso: první bod se ukáže hned a nahradí ho přichycený; livewire nejvýš jeden požadavek naráz (pohyb myši jen
+  přepíše cíl, po odpovědi se spočítá k poslednímu cíli), odpověď ke změněné cestě (ruční kotva, Backspace) se zahodí
+  a spočítá znovu; uzavření dopočítá spojnici na začátek na pozadí a nástroj je hned volný. `edgeMap` na hlavním vlákně
+  odstraněna.
+- Testy: pruhy = výpočet vcelku pro všechny dělitelné filtry (jen zanedbatelně hodnot s rozdílem > 1), co se nedělí,
+  počet pruhů podle výšky; stav výběrového workeru = funkce hlavního vlákna (výplň, přichycení, livewire, zastaralý obraz,
+  uvolnění), asynchronní API bez workeru; e2e rychlost a shoda pruhů (4000 × 3000), hůlka myší (i Shift = přidat),
+  magnetické laso myší kolem obdélníku (přichycení na hrany, Enter).
+
 ## Plán dalších verzí
 
 ### Další
-- Magická hůlka a magnetické laso ve workeru; vícevláknový výpočet velkých filtrů (pruhy obrazu ve více workerech).
+- Rychlý výběr ve workeru (každý bod tahu je malá výplň – zatím stačí hlavní vlákno); úpravy obrazu po pruzích.
 - Obrys (kontura) úkosu, záře a saténu; vzorek jako zdroj plechovky a štětce; styly skupin.
 - Svislý text, styly odstavce; masky skupin a ořezová maska nad skupinou.
 - Náhled zdroje uvnitř štětce razítka; retušování ve workeru; airbrush (sčítání efektu během tahu) a tlak pera.

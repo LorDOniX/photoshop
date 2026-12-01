@@ -2,7 +2,6 @@ import { createCanvas, get2d, type Rect } from '../canvas';
 import type { ImageDocument } from '../ImageDocument';
 import type { Layer } from '../Layer';
 import { compositeDocument, compositeLayers } from '../../render/composite';
-import { computeEdgeMap } from './livewire';
 import { SelectionMask } from './SelectionMask';
 
 /*
@@ -89,7 +88,6 @@ interface PixelCache {
   version: number;
   key: string;
   image: ImageData;
-  edges?: Uint8Array;
 }
 const pixelCache = new WeakMap<ImageDocument, PixelCache>();
 
@@ -102,13 +100,6 @@ export type SampleSource = 'layer' | 'below' | 'all';
  */
 export function samplePixels(doc: ImageDocument, source: boolean | SampleSource): ImageData {
   return sampleEntry(doc, source === true ? 'all' : source === false ? 'layer' : source).image;
-}
-
-/** Mapa hran pro magnetické laso (ze složeného obrazu). */
-export function edgeMap(doc: ImageDocument): Uint8Array {
-  const entry = sampleEntry(doc, 'all');
-  entry.edges ??= computeEdgeMap(entry.image.data, doc.width, doc.height);
-  return entry.edges;
 }
 
 function sampleEntry(doc: ImageDocument, source: SampleSource): PixelCache {
