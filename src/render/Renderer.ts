@@ -1,6 +1,7 @@
 import { createCanvas, get2d, unionRect, type Rect } from '../core/canvas';
 import type { Editor } from '../core/Editor';
 import { gridLines, gridStep } from '../core/guides';
+import { numberedSlices, sliceLabel, type NumberedSlice, type Slice } from '../core/slices';
 import { outlinePath } from '../core/selection/raster';
 import { CompositeCache } from './CompositeCache';
 
@@ -215,9 +216,71 @@ export class Renderer {
 
     const o = this.editor.viewOptions;
     this.drawGrid(ctx);
+    this.drawSlices(ctx);
     if (o.extras && o.selectionEdges) this.drawSelection(ctx, dpr);
     this.drawGuides(ctx);
     this.editor.activeTool?.drawOverlay?.(ctx, this.editor);
+  }
+
+  private numbered: { slices: readonly Slice[]; w: number; h: number; list: NumberedSlice[] } | null = null;
+
+  /** Číslované řezy dokumentu (uživatelské i automatické) – přepočet jen po změně řezů nebo velikosti. */
+  numberedSlices(): NumberedSlice[] {
+    const { doc } = this.editor;
+    const c = this.numbered;
+    if (c && c.slices === doc.slices && c.w === doc.width && c.h === doc.height) return c.list;
+    const list = numberedSlices(doc.slices, doc.width, doc.height);
+    this.numbered = { slices: doc.slices, w: doc.width, h: doc.height, list };
+    return list;
+  }
+
+  /** Řezy: uživatelské plnou modrou čarou, automatické čárkovaně šedě; v levém horním rohu číslo. */
+  private drawSlices(ctx: CanvasRenderingContext2D): void {
+    if (!this.editor.slicesVisible) return;
+    const vp = this.editor.viewport;
+    const list = this.numberedSlices();
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.font = '10px system-ui, sans-serif';
+    ctx.textBaseline = 'top';
+    // Automatické nejdřív, uživatelské přes ně.
+    for (const auto of [true, false]) {
+      ctx.strokeStyle = auto ? 'rgba(160,160,160,0.95)' : '#3fa0ff';
+      ctx.setLineDash(auto ? [3, 3] : []);
+      for (const s of list) {
+        if (s.auto !== auto) continue;
+        const a = vp.toScreen(s.x, s.y);
+        const b = vp.toScreen(s.x + s.width, s.y + s.height);
+        const x0 = Math.round(a.x) + 0.5;
+        const y0 = Math.round(a.y) + 0.5;
+        const x1 = Math.round(b.x) + 0.5;
+        const y1 = Math.round(b.y) + 0.5;
+        // Pravý / dolní okraj na stejné čáře jako levý / horní okraj souseda – uživatelský řez ji přepíše.
+        if (auto) {
+          // Každá hrana zvlášť s fází čárkování podle polohy, aby se společné hrany sousedů kryly.
+          for (const [ax, ay, bx, by, phase] of [
+            [x0, y0, x1, y0, x0],
+            [x0, y1, x1, y1, x0],
+            [x0, y0, x0, y1, y0],
+            [x1, y0, x1, y1, y0],
+          ]) {
+            ctx.lineDashOffset = phase;
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+          }
+        } else ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        if (b.x - a.x < 22 || b.y - a.y < 16) continue;
+        const label = sliceLabel(s.number);
+        const w = ctx.measureText(label).width + 6;
+        ctx.fillStyle = auto ? 'rgba(120,120,120,0.9)' : '#2f7fd8';
+        ctx.fillRect(x0 + 1, y0 + 1, w, 13);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(label, x0 + 4, y0 + 2.5);
+      }
+    }
+    ctx.restore();
   }
 
   /**

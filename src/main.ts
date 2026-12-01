@@ -30,6 +30,7 @@ import { ColorReplaceTool } from './tools/ColorReplaceTool';
 import { RedEyeTool } from './tools/RedEyeTool';
 import { ColorSamplerTool } from './tools/ColorSamplerTool';
 import { RulerTool } from './tools/RulerTool';
+import { SliceSelectTool, SliceTool } from './tools/SliceTools';
 import { LassoTool } from './tools/selection/LassoTool';
 import { MagicWandTool } from './tools/selection/MagicWandTool';
 import { MagneticLassoTool } from './tools/selection/MagneticLassoTool';
@@ -64,6 +65,7 @@ if (import.meta.env.DEV) Object.assign(window, { editor, idle });
 editor.on('notice', (message) => showToast(message));
 
 // ---- nástroje ----
+const sliceSelectTool = new SliceSelectTool(editor);
 editor.tools.register(
   new MoveTool(editor),
   new MarqueeTool(editor, 'rect'),
@@ -99,6 +101,8 @@ editor.tools.register(
   new TextTool(editor),
   new HandTool(editor),
   new CropTool(editor),
+  new SliceTool(editor, sliceSelectTool),
+  sliceSelectTool,
   new TransformTool(editor),
   new ZoomTool(editor),
   ...createPlaceholderTools(),

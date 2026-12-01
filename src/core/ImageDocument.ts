@@ -3,6 +3,7 @@ import { Emitter } from './Emitter';
 import type { Guide } from './guides';
 import { Layer, type LayerProps } from './Layer';
 import type { SelectionMask } from './selection/SelectionMask';
+import type { Slice } from './slices';
 
 export type DocChange =
   | { kind: 'structure' }
@@ -13,6 +14,8 @@ export type DocChange =
   | { kind: 'selection' }
   /** Vodítka (nemění pixely). */
   | { kind: 'guides' }
+  /** Řezy (nemění pixely). */
+  | { kind: 'slices' }
   | { kind: 'size' };
 
 /**
@@ -28,6 +31,8 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
   selection: SelectionMask | null = null;
   /** Vodítka (px dokumentu). */
   guides: readonly Guide[] = [];
+  /** Uživatelské řezy (automatické se dopočítají – core/slices.ts). */
+  slices: readonly Slice[] = [];
   /** Zvyšuje se při každé změně – slouží k invalidaci cache (vzorkování pixelů apod.). */
   version = 0;
 
@@ -54,6 +59,12 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
     if (guides === this.guides) return;
     this.guides = guides;
     this.emit('change', { kind: 'guides' });
+  }
+
+  setSlices(slices: readonly Slice[]): void {
+    if (slices === this.slices) return;
+    this.slices = slices;
+    this.emit('change', { kind: 'slices' });
   }
 
   /** Změní rozměry plátna (vrstvy ani výběr neupravuje – to dělají příkazy). */
@@ -182,6 +193,7 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
       selection: this.selection,
       layers: new Map(this.layers.map((l) => [l.id, captureLayer(l)])),
       guides: this.guides,
+      slices: this.slices,
     };
   }
 
@@ -190,6 +202,7 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
     for (const [id, ls] of state.layers) if (this.getLayer(id)) this.setLayerState(id, ls);
     this.setSelection(state.selection);
     if (state.guides) this.setGuides(state.guides);
+    if (state.slices) this.setSlices(state.slices);
   }
 }
 
@@ -208,6 +221,8 @@ export interface DocState {
   layers: Map<string, LayerState>;
   /** Vodítka po operaci (chybí = beze změny). */
   guides?: readonly Guide[];
+  /** Řezy po operaci (chybí = beze změny). */
+  slices?: readonly Slice[];
 }
 
 export function captureLayer(layer: Layer): LayerState {

@@ -12,9 +12,7 @@ import {
   PenTool,
   Pentagon,
   Plus,
-  Pointer,
   RotateCw,
-  Scissors,
   Shapes,
   Slash,
   Spline,
@@ -52,14 +50,6 @@ export class PlaceholderTool implements Tool {
 }
 
 // ---- volby podle lišt Photopea ----
-
-const sliceOptions = () => [selectField('Styl:', ['Normální', 'Pevný poměr', 'Pevná velikost']), textButton('Řezy z vodítek')];
-
-
-
-
-
-
 
 const textOptions = () => [
   selectField(null, ['DejaVu Sans', 'Arial', 'Roboto', 'Open Sans', 'Times New Roman', 'Courier New']),
@@ -125,8 +115,6 @@ export function createPlaceholderTools(): Tool[] {
     t('artboard', 'Kreslicí plátno', Frame, 'V', () => [textButton('Přidat plátno')]),
     t('object-select', 'Výběr objektu', SquareDashedMousePointer, 'W', () => [selectionModes(), separator(), selectField('Režim:', ['Obdélník', 'Laso'])]),
     t('crop-perspective', 'Perspektivní oříznutí', Triangle, 'C', () => [...sizeFields(), iconButton(X, 'Zrušit'), iconButton(Check, 'Potvrdit')]),
-    t('slice', 'Řez', Scissors, 'C', sliceOptions),
-    t('slice-select', 'Výběr řezu', Pointer, 'C', () => [textButton('Rozdělit…')]),
     t('text-vertical', 'Svislý text', Type, 'T', textOptions),
     t('pen', 'Pero', PenTool, 'P', penOptions),
     t('pen-free', 'Volné pero', PenLine, 'P', penOptions),

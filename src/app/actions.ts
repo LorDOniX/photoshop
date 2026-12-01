@@ -14,7 +14,7 @@ import { EFFECT_KINDS, EFFECT_NAMES, hasActiveEffects } from '../core/effects';
 const MB = 1024 * 1024;
 import type { StrokePosition } from '../core/paint/stroke';
 import type { SelectionMask } from '../core/selection/SelectionMask';
-import { exportImage, type ExportFormat } from '../io/export';
+import { exportImage, exportSlices, type ExportFormat } from '../io/export';
 import { baseName, canvasToBlob, downloadBlob, pickFile, pickFiles } from '../io/files';
 import { PROJECT_EXTENSION, saveProject } from '../io/project';
 import { confirmDialog, promptNumber, showForm, showNewDocumentDialog } from '../ui/dialogs';
@@ -57,6 +57,8 @@ export function registerActions(editor: Editor, app: AppContext): void {
   let rotateAngle = 0;
   let rotateDir: 'cw' | 'ccw' = 'cw';
   let rotateCrop = false;
+  /** Poslední volby exportu řezů. */
+  let sliceExport: { format: ExportFormat; quality: number; onlyUser: boolean } = { format: 'png', quality: 90, onlyUser: true };
   /** Výběr → Upravit → … (dialog s jedním číslem). */
   const modifyAction = (
     id: string,
@@ -145,6 +147,44 @@ export function registerActions(editor: Editor, app: AppContext): void {
     { id: 'file.exportPng', label: 'PNG', shortcuts: ['Ctrl+Alt+S'], run: () => exportAs('png') },
     { id: 'file.exportJpeg', label: 'JPG', run: () => exportAs('jpeg') },
     { id: 'file.exportWebp', label: 'WEBP', run: () => exportAs('webp') },
+    {
+      id: 'file.exportSlices',
+      label: 'Řezy (ZIP)…',
+      run: async () => {
+        const hasUser = editor.doc.slices.length > 0;
+        const v = await showForm('Exportovat řezy', [
+          {
+            kind: 'select',
+            key: 'format',
+            label: 'Formát',
+            value: sliceExport.format,
+            options: [
+              { value: 'png', label: 'PNG' },
+              { value: 'jpeg', label: 'JPG' },
+              { value: 'webp', label: 'WEBP' },
+            ],
+          },
+          { kind: 'number', key: 'quality', label: 'Kvalita (JPG, WEBP)', value: sliceExport.quality, min: 1, max: 100, step: 1, unit: '%' },
+          { kind: 'checkbox', key: 'onlyUser', label: 'Jen uživatelské řezy (bez automatických)', value: hasUser && sliceExport.onlyUser },
+          {
+            kind: 'note',
+            key: 'n',
+            label: hasUser
+              ? 'Každý řez se uloží jako samostatný obrázek do jednoho ZIP souboru.'
+              : 'Dokument nemá uživatelské řezy – exportuje se celý obraz jako jeden řez.',
+          },
+        ]);
+        if (!v) return;
+        const format = (['png', 'jpeg', 'webp'] as const).find((f) => f === v.format) ?? 'png';
+        sliceExport = { format, quality: Number(v.quality), onlyUser: !!v.onlyUser };
+        const { zip, count } = await exportSlices(editor.doc, format, sliceExport.quality / 100, editor.fileName, sliceExport.onlyUser && hasUser);
+        if (!count) {
+          alert('Není co exportovat.');
+          return;
+        }
+        downloadBlob(zip, `${editor.fileName}-rezy.zip`);
+      },
+    },
 
     // ---- Úpravy ----
     {
@@ -749,6 +789,7 @@ export function registerActions(editor: Editor, app: AppContext): void {
     // ---- Pomocné prvky, vodítka, přichytávání ----
     ...viewToggles(editor),
     { id: 'view.clearGuides', label: 'Smazat vodítka', run: () => editor.clearGuides(), isEnabled: () => editor.doc.guides.length > 0 },
+    { id: 'view.clearSlices', label: 'Smazat řezy', run: () => editor.clearSlices(), isEnabled: () => editor.doc.slices.length > 0 },
     {
       id: 'view.addGuide',
       label: 'Nové vodítko…',
@@ -849,10 +890,12 @@ function viewToggles(editor: Editor): Action[] {
     toggle('view.extras', 'Pomocné prvky', 'extras', ['Ctrl+H']),
     toggle('view.guides', 'Vodítka', 'guides', ['Ctrl+;']),
     toggle('view.grid', 'Mřížka', 'grid', ["Ctrl+'"]),
+    toggle('view.slices', 'Řezy', 'slices'),
     toggle('view.selectionEdges', 'Okraje výběru', 'selectionEdges'),
     toggle('view.snap', 'Přichytávání', 'snap', ['Ctrl+Shift+;']),
     toggle('view.snapGuides', 'Vodítka', 'snapGuides', undefined, snapOn),
     toggle('view.snapGrid', 'Mřížka', 'snapGrid', ["Ctrl+Shift+'"], snapOn),
+    toggle('view.snapSlices', 'Řezy', 'snapSlices', undefined, snapOn),
     toggle('view.snapLayers', 'Vrstvy', 'snapLayers', undefined, snapOn),
     toggle('view.snapDocument', 'Hranice dokumentu', 'snapDocument', undefined, snapOn),
     toggle('view.lockGuides', 'Zamknout vodítka', 'lockGuides', ['Ctrl+Alt+;']),

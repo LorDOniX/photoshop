@@ -1,4 +1,5 @@
 import type { Guide } from '../core/guides';
+import { clipSlices, newSlice } from '../core/slices';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createCanvas, get2d } from '../core/canvas';
 import { getPattern, isBuiltinPattern, patternCanvas, registerPattern } from '../core/patterns';
@@ -41,6 +42,8 @@ interface ProjectManifest {
   patterns?: Array<{ id: string; name: string; file: string }>;
   /** Vodítka (h = vodorovné ve výšce pos, v = svislé). */
   guides?: Guide[];
+  /** Uživatelské řezy (automatické se dopočítají). */
+  slices?: Array<{ x: number; y: number; width: number; height: number; name?: string }>;
 }
 
 /** Zámky vrstvy (starší projekty je nemají). */
@@ -113,6 +116,7 @@ export async function saveProject(doc: ImageDocument): Promise<Blob> {
     layers,
     ...(patterns.length ? { patterns } : {}),
     ...(doc.guides.length ? { guides: doc.guides.map((g) => ({ dir: g.dir, pos: g.pos })) } : {}),
+    ...(doc.slices.length ? { slices: doc.slices.map(({ x, y, width, height, name }) => ({ x, y, width, height, ...(name ? { name } : {}) })) } : {}),
   };
   files['project.json'] = strToU8(JSON.stringify(manifest, null, 2));
   // PNG jsou už komprimované – ukládáme bez další komprese (rychlejší).
@@ -165,5 +169,10 @@ export async function loadProject(data: ArrayBuffer): Promise<ImageDocument> {
   }
   doc.setActive(manifest.activeLayerId);
   doc.guides = (manifest.guides ?? []).filter((g) => (g.dir === 'h' || g.dir === 'v') && Number.isFinite(g.pos));
+  doc.slices = clipSlices(
+    (manifest.slices ?? []).filter((s) => [s.x, s.y, s.width, s.height].every(Number.isFinite)).map((s) => newSlice(s, typeof s.name === 'string' ? s.name : undefined)),
+    doc.width,
+    doc.height,
+  );
   return doc;
 }

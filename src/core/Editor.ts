@@ -10,8 +10,9 @@ import {
   type PaintTargetKind,
 } from './commands/layerCommands';
 import { SetSelectionCommand } from './commands/selectionCommands';
-import { DocStateCommand, GuidesCommand, LayerStateCommand } from './commands/stateCommands';
+import { DocStateCommand, GuidesCommand, LayerStateCommand, SlicesCommand } from './commands/stateCommands';
 import { DEFAULT_GRID, gridStep, snapPoint, snapRectOffset, type GridSettings, type Guide, type SnapTargets } from './guides';
+import type { Slice } from './slices';
 import { clipRect, cloneCanvas, createCanvas, get2d, unionRect, type Rect } from './canvas';
 import { Emitter } from './Emitter';
 import { History, type Command } from './History';
@@ -121,12 +122,15 @@ export interface ViewOptions {
   guides: boolean;
   /** Mřížka (Ctrl+'). */
   grid: boolean;
+  /** Řezy (vidět jsou, jen když dokument nějaké má, nebo je aktivní nástroj řezů). */
+  slices: boolean;
   selectionEdges: boolean;
   lockGuides: boolean;
   /** Přichytávání (Ctrl+Shift+;) a k čemu. */
   snap: boolean;
   snapGuides: boolean;
   snapGrid: boolean;
+  snapSlices: boolean;
   snapDocument: boolean;
   snapLayers: boolean;
 }
@@ -328,11 +332,13 @@ export class Editor extends Emitter<EditorEvents> {
     extras: true,
     guides: true,
     grid: false,
+    slices: true,
     selectionEdges: true,
     lockGuides: false,
     snap: true,
     snapGuides: true,
     snapGrid: true,
+    snapSlices: true,
     snapDocument: true,
     snapLayers: true,
   };
@@ -340,7 +346,7 @@ export class Editor extends Emitter<EditorEvents> {
   grid: GridSettings = { ...DEFAULT_GRID };
   /** Právě tažené vodítko (z pravítka nebo posouvané) – kreslí se místo `doc.guides[index]`. */
   guideDrag: { guide: Guide; index: number | null } | null = null;
-  private snapCache: { doc: ImageDocument; version: number; key: string; guides: readonly Guide[]; targets: SnapTargets } | null = null;
+  private snapCache: { doc: ImageDocument; version: number; key: string; guides: readonly Guide[]; slices: readonly Slice[]; targets: SnapTargets } | null = null;
 
   setViewOptions(patch: Partial<ViewOptions>): void {
     this.viewOptions = { ...this.viewOptions, ...patch };
@@ -363,6 +369,21 @@ export class Editor extends Emitter<EditorEvents> {
     return this.viewOptions.extras && this.viewOptions.grid;
   }
 
+  /** Řezy jsou vidět (a jde k nim přichytávat) – nástroje řezů je ukazují vždy. */
+  get slicesVisible(): boolean {
+    const tool = this.activeTool?.id;
+    return tool === 'slice' || tool === 'slice-select' || (this.viewOptions.extras && this.viewOptions.slices && this.doc.slices.length > 0);
+  }
+
+  /** Nové uživatelské řezy jako krok historie. */
+  setSlices(slices: readonly Slice[], label: string): void {
+    this.execute(new SlicesCommand(this.doc, this.doc.slices, slices, label));
+  }
+
+  clearSlices(): void {
+    if (this.doc.slices.length) this.setSlices([], 'Smazat řezy');
+  }
+
   /** Nová vodítka jako krok historie. */
   setGuides(guides: readonly Guide[], label: string): void {
     this.execute(new GuidesCommand(this.doc, this.doc.guides, guides, label));
@@ -379,21 +400,29 @@ export class Editor extends Emitter<EditorEvents> {
   }
 
   /**
-   * Cíle přichytávání: vodítka, mřížka, hranice a střed dokumentu, okraje a středy obsahu viditelných vrstev
-   * (kromě `exclude` – posouvané vrstvy). Prázdné, když je přichytávání vypnuté.
+   * Cíle přichytávání: vodítka, mřížka, řezy, hranice a střed dokumentu, okraje a středy obsahu viditelných vrstev
+   * (kromě `exclude` – id posouvaných vrstev nebo řezů). Prázdné, když je přichytávání vypnuté.
    */
   snapTargets(exclude: readonly string[] = []): SnapTargets {
     const o = this.viewOptions;
     if (!o.snap) return { xs: [], ys: [] };
     const doc = this.doc;
     const grid = o.snapGrid && this.gridVisible ? gridStep(this.grid) : undefined;
-    const key = `${o.snapGuides && this.guidesVisible}|${grid}|${o.snapDocument}|${o.snapLayers}|${exclude.join(',')}`;
+    const slices = o.snapSlices && this.slicesVisible;
+    const key = `${o.snapGuides && this.guidesVisible}|${grid}|${slices}|${o.snapDocument}|${o.snapLayers}|${exclude.join(',')}`;
     const c = this.snapCache;
-    // Verze dokumentu se mění s pixely a velikostí; vodítka mají vlastní referenci.
-    if (c && c.doc === doc && c.version === doc.version && c.key === key && c.guides === doc.guides) return c.targets;
+    // Verze dokumentu se mění s pixely a velikostí; vodítka a řezy mají vlastní referenci.
+    if (c && c.doc === doc && c.version === doc.version && c.key === key && c.guides === doc.guides && c.slices === doc.slices) return c.targets;
     const xs: number[] = [];
     const ys: number[] = [];
     if (o.snapGuides && this.guidesVisible) for (const g of doc.guides) (g.dir === 'v' ? xs : ys).push(g.pos);
+    if (slices) {
+      for (const s of doc.slices) {
+        if (exclude.includes(s.id)) continue;
+        xs.push(s.x, s.x + s.width);
+        ys.push(s.y, s.y + s.height);
+      }
+    }
     if (o.snapDocument) {
       xs.push(0, doc.width / 2, doc.width);
       ys.push(0, doc.height / 2, doc.height);
@@ -408,7 +437,7 @@ export class Editor extends Emitter<EditorEvents> {
       }
     }
     const targets = { xs, ys, grid };
-    this.snapCache = { doc, version: doc.version, key, guides: doc.guides, targets };
+    this.snapCache = { doc, version: doc.version, key, guides: doc.guides, slices: doc.slices, targets };
     return targets;
   }
 

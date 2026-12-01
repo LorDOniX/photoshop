@@ -56,7 +56,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     '-',
     'file.save',
     'file.savePsd',
-    sub('Exportovat jako', ['file.exportPng', 'file.exportJpeg', 'file.exportWebp', todo('PDF'), todo('SVG'), todo('GIF')]),
+    sub('Exportovat jako', ['file.exportPng', 'file.exportJpeg', 'file.exportWebp', '-', 'file.exportSlices', '-', todo('PDF'), todo('SVG'), todo('GIF')]),
     todo('Tisk…', 'Ctrl+P'),
     '-',
     todo('Exportovat vrstvy…'),
@@ -216,15 +216,16 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     '-',
     sub('Režim', ['view.fullscreen', todo('Standardní'), todo('Lišta menu a plátno')]),
     'view.extras',
-    sub('Zobrazit', ['view.guides', 'view.grid', 'view.selectionEdges', todo('Řezy')]),
+    sub('Zobrazit', ['view.guides', 'view.grid', 'view.selectionEdges', 'view.slices']),
     'view.rulers',
     '-',
     'view.snap',
-    sub('Přichytit k', ['view.snapGuides', 'view.snapGrid', 'view.snapLayers', 'view.snapDocument']),
+    sub('Přichytit k', ['view.snapGuides', 'view.snapGrid', 'view.snapSlices', 'view.snapLayers', 'view.snapDocument']),
     '-',
     'view.lockGuides',
     'view.clearGuides',
     'view.addGuide',
+    'view.clearSlices',
   ];
 
   const windowMenu: MenuItem[] = [

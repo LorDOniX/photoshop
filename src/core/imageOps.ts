@@ -2,6 +2,7 @@ import { createCanvas, get2d } from './canvas';
 import { flipGuides, offsetGuides, rotateGuides, scaleGuides } from './guides';
 import type { DocState, ImageDocument, LayerState } from './ImageDocument';
 import { straightenCropSize } from './measure';
+import { flipSlices, offsetSlices, rotateSlices, scaleSlices } from './slices';
 import { transformLayerState } from './transform/render';
 import { maskToCanvas, rasterizeMask } from './selection/raster';
 import type { SelectionMask } from './selection/SelectionMask';
@@ -62,6 +63,7 @@ export function resizeImage(doc: ImageDocument, width: number, height: number, s
     height,
     layers,
     guides: scaleGuides(doc.guides, sx, sy),
+    slices: scaleSlices(doc.slices, sx, sy, width, height),
     selection: mapSelection(doc.selection, width, height, (ctx, src) => {
       ctx.imageSmoothingEnabled = smooth;
       ctx.drawImage(src, 0, 0, width, height);
@@ -109,6 +111,7 @@ export function resizeCanvas(doc: ImageDocument, width: number, height: number, 
     }),
     selection: mapSelection(doc.selection, width, height, (ctx, src) => ctx.drawImage(src, dx, dy)),
     guides: offsetGuides(doc.guides, dx, dy),
+    slices: offsetSlices(doc.slices, dx, dy, width, height),
   };
 }
 
@@ -139,6 +142,7 @@ export function rotateDocument(doc: ImageDocument, quarterTurns: 1 | 2 | 3): Doc
     height,
     layers: mapLayers(doc, (s) => ({ canvas: rot(s.canvas), mask: s.mask && rot(s.mask), ...position(s) })),
     guides: rotateGuides(doc.guides, quarterTurns, W, H),
+    slices: rotateSlices(doc.slices, quarterTurns, W, H),
     selection: mapSelection(doc.selection, width, height, (ctx, src) => {
       ctx.translate(width / 2, height / 2);
       ctx.rotate(angle);
@@ -161,6 +165,7 @@ export function flipDocument(doc: ImageDocument, axis: 'h' | 'v'): DocState {
     width: W,
     height: H,
     guides: flipGuides(doc.guides, axis, W, H),
+    slices: flipSlices(doc.slices, axis, W, H),
     layers: mapLayers(doc, (s) => ({
       canvas: flip(s.canvas),
       mask: s.mask && flip(s.mask),
@@ -186,6 +191,7 @@ export function cropDocument(doc: ImageDocument, rect: Bounds, deletePixels: boo
     height,
     selection: null,
     guides: offsetGuides(doc.guides, -rect.x, -rect.y),
+    slices: offsetSlices(doc.slices, -rect.x, -rect.y, width, height),
     layers: mapLayers(doc, (s) => cropLayer(s, rect, deletePixels)),
   };
 }
@@ -233,6 +239,7 @@ export function rotateDocumentBy(doc: ImageDocument, angle: number, crop: boolea
     width,
     height,
     guides: offsetGuides(doc.guides, dx, dy),
+    slices: offsetSlices(doc.slices, Math.round(dx), Math.round(dy), width, height),
     layers: mapLayers(doc, (st) => {
       const w = st.canvas.width;
       const h = st.canvas.height;

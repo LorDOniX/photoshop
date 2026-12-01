@@ -1,5 +1,6 @@
 import { canvasBytes, type Command } from '../History';
 import type { Guide } from '../guides';
+import type { Slice } from '../slices';
 import type { DocState, ImageDocument, LayerState } from '../ImageDocument';
 
 /**
@@ -76,5 +77,23 @@ export class GuidesCommand implements Command {
 
   undo(): void {
     this.doc.setGuides(this.before);
+  }
+}
+
+/** Změna uživatelských řezů (nový, posun, velikost, smazání, rozdělení). */
+export class SlicesCommand implements Command {
+  constructor(
+    private readonly doc: ImageDocument,
+    private readonly before: readonly Slice[],
+    private readonly after: readonly Slice[],
+    readonly label: string,
+  ) {}
+
+  do(): void {
+    this.doc.setSlices(this.after);
+  }
+
+  undo(): void {
+    this.doc.setSlices(this.before);
   }
 }

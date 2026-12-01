@@ -516,6 +516,37 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   zpět), Libovolně… (90° ↺, 12,5° s ořezem), Navigátor (klik, tažení, procenta, posuvník, − / +, obnova náhledu po
   změně obrazu a přepnutí dokumentu).
 
+## Verze 0.27 – Řezy, narovnání v Oříznutí (hotovo)
+
+- core/slices.ts (čisté funkce): `Slice` (id, obdélník, název), `autoSlices` (dokument rozdělený hranami uživatelských
+  řezů na mřížku, nepokryté buňky spojené do vodorovných pásů a stejně široké pásy pod sebou do jednoho obdélníku),
+  `numberedSlices` (shora dolů, zleva doprava; bez uživatelských řezů celý dokument = 01), `hitSlice` (přednost má
+  naposledy přidaný uživatelský řez), `slicesFromGuides`, `divideSlice` (bez mezer), přepočty `offsetSlices` /
+  `scaleSlices` / `rotateSlices` / `flipSlices` s oříznutím na dokument.
+- ImageDocument: `slices` + `setSlices` (změna `slices` – nemění pixely, CompositeCache a panel Vrstvy ji ignorují),
+  `DocState.slices`, `SlicesCommand`. Všechny operace s celým dokumentem (velikost obrazu a plátna, oříznutí, otočení
+  o 90° i libovolně, převrácení) vracejí i přepočtené řezy, takže zpět / vpřed funguje samo.
+- Editor: `viewOptions.slices` / `snapSlices`, `slicesVisible` (nástroje Řez a Výběr řezu je ukazují vždy, jinak jen
+  s pomocnými prvky a existujícími řezy), `setSlices` / `clearSlices`; hrany řezů jsou cíle přichytávání (posouvaný řez
+  se vyřadí podle id). Renderer: automatické řezy čárkovaně (každá hrana s fází podle polohy, aby se společné hrany
+  sousedů kryly), uživatelské plnou modrou čarou, číslo v rohu (číslování v mezipaměti podle `doc.slices` a velikosti).
+- tools/SliceTools.ts: `SliceTool` (tažení, Shift = čtverec, pevný poměr / velikost, Řezy z vodítek) a `SliceSelectTool`
+  (výběr uživatelského i automatického řezu pro každý dokument zvlášť, posun s přichycením, úchyty přes
+  `hitTestBox` / `dragHandle`, náhled tažení bez historie a jeden krok po puštění, šipky, Delete, Povýšit, Rozdělit…,
+  Možnosti… – název, poloha, velikost). Zástupné nástroje Řez a Výběr řezu nahrazeny.
+- io/export.ts: `exportSlices` – sloučený obraz jednou, každý řez PNG / JPG (bílý podklad) / WEBP do ZIP (fflate, bez
+  komprese), názvy `<dokument>_<číslo>` nebo název řezu (duplicitní s příponou `_2`). Soubor → Exportovat jako →
+  Řezy (ZIP)…. Projekt `.ptsp` (volitelné `slices`, verze formátu beze změny) a PSD (`imageResources.slices` – zápis všech
+  řezů s čísly, čtení jen uživatelských).
+- Oříznutí: tlačítko *Narovnat* – čára → `rotateDocumentBy` bez ořezu (krok „Narovnat“) a rámeček
+  `straightenCropSize` uprostřed; opakovaná čára vrátí předchozí otočení a otočí o součet úhlů, Esc ho vrátí (jen dokud
+  je posledním krokem historie), Enter ořízne (krok „Oříznout“).
+- Testy: automatické řezy (pokrytí beze zbytku, slučování pásů), číslování a zásah, překryv, řezy z vodítek, rozdělení,
+  přepočty (posun, oříznutí, měřítko, otočení, převrácení); e2e kreslení řezů, posun, úchyt, šipky, automatický řez
+  a povýšení, Delete a zpět, Rozdělit… a Možnosti…, Řezy z vodítek, skrytí, přichytávání, export ZIP (PNG i JPG,
+  rozměry a názvy), projekt a PSD tam a zpět, řezy po otočení / oříznutí / změně velikosti, narovnání v Oříznutí
+  (rozměry, Esc, opakování bez dalšího kroku, Enter, neprůhledné rohy).
+
 ## Plán dalších verzí
 
 ### Další
@@ -523,5 +554,5 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
 - Obrys (kontura) úkosu, záře a saténu; vzorek jako zdroj plechovky a štětce; styly skupin.
 - Svislý text, styly odstavce; masky skupin a ořezová maska nad skupinou.
 - Náhled zdroje uvnitř štětce razítka; retušování ve workeru; airbrush (sčítání efektu během tahu) a tlak pera.
-- Řezy (nástroje Řez a Výběr řezu, Zobrazit → Řezy, export řezů); narovnání přímo v nástroji Oříznutí.
+- Řezy podle vrstev (řez z obsahu vrstvy, který se posouvá s ní), zamknutí řezů; perspektivní oříznutí.
 - Výkon dál: rozdělení i pro vrstvy uvnitř skupin, změna krytí bez přepočtu zmenšeniny celého obrazu, případně WebGL.

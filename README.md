@@ -37,6 +37,7 @@ mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic ned
 | Text: nový / upravit / potvrdit / zrušit | T + klik do plátna / klik na text, Enter na aktivní textové vrstvě / `Ctrl+Enter` nebo klik mimo / Esc |
 | Obdélníkový/eliptický výběr / Laso / Kouzelná hůlka, Rychlý výběr | M / L / W (skupinu rozbalí pravé tlačítko na ikoně) |
 | Oříznutí (Enter = oříznout, Esc = zrušit) | C |
+| Řez, Výběr řezu (ve skupině s Oříznutím) / smazat vybraný řez / posun po pixelech | C / Delete / šipky (Shift = 10 px) |
 | Režim výběru | Shift = přidat, Alt = odečíst, Shift+Alt = průnik |
 | Posun vybraných pixelů / duplikát / po pixelech | Přesun + tažení ve výběru / Alt + tažení / šipky (Shift = 10 px) |
 | Posun obrysu výběru | tažení uvnitř výběru nástrojem výběru, šipky |
@@ -260,6 +261,21 @@ dílky (případně i hlavní čáry) vynechají.
 **Panel Navigátor** (záložka vedle Info, ikona kompasu v doku nebo Okno → Navigátor): zmenšený náhled dokumentu
 s červeným rámečkem viditelné části. Klik mimo rámeček tam přesune pohled, tažením (i rámečku) se pohled posouvá,
 kolečko nad náhledem přibližuje. Dole je zvětšení v procentech (Enter = použít), tlačítka − / + a posuvník.
+
+**Narovnání v Oříznutí:** tlačítko *Narovnat* v liště nástroje Oříznutí, pak natáhnout čáru podél horizontu (nebo svislé
+hrany). Obraz se otočí (krok historie) a rámeček oříznutí se nastaví na největší obdélník bez průhledných rohů – jde ho
+ještě upravit, Enter ořízne. Další čára otočení nahradí (neotáčí se dvakrát), Esc otočení vrátí.
+
+**Řezy** (nástroje Řez a Výběr řezu ve skupině s Oříznutím, C): *Řez* tažením vytvoří uživatelský řez (Shift = čtverec;
+styl *Pevný poměr* / *Pevná velikost* s Š a V – pevná velikost se umístí klikem), *Řezy z vodítek* nahradí řezy mřížkou
+z vodítek. Zbytek dokumentu vyplní automatické řezy (čárkovaně); řezy se číslují shora dolů a zleva doprava.
+*Výběr řezu*: klik vybere řez, tažením se posouvá, úchyty mění velikost (Shift = poměr, Alt = od středu), šipky posouvají,
+Delete maže. V liště: *Povýšit* (automatický řez na uživatelský), *Rozdělit…* (na sloupce a řádky), *Možnosti…* (název
+pro export, přesná poloha a velikost), *Smazat*, *Smazat vše*. Řezy se přichytávají (Zobrazení → Přichytit k → Řezy),
+skrývají (Zobrazení → Zobrazit → Řezy; nástroje řezů je ukazují vždy) a mažou (Zobrazení → Smazat řezy). Změny řezů jsou
+kroky historie; řezy se přepočítají při změně velikosti, oříznutí, otočení a převrácení a ukládají se do projektu i PSD.
+**Soubor → Exportovat jako → Řezy (ZIP)…** uloží každý řez jako PNG / JPG / WEBP (`<dokument>_<číslo>` nebo název řezu)
+do jednoho ZIP souboru – volitelně jen uživatelské řezy.
 
 **Panel Info** (záložka vedle Historie a Vzorníku, ikona ⓘ v doku nebo Okno → Info): barva pod kurzorem (RGB a hex,
 ze všech viditelných vrstev), poloha kurzoru, rozměry dokumentu, velikost a poloha výběru, hodnoty vzorkovačů barev

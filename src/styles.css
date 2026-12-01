@@ -141,6 +141,10 @@ button {
 .text-btn:hover {
   background: var(--selected);
 }
+.text-btn.active {
+  background: var(--bg);
+  border-color: var(--accent);
+}
 
 .segmented {
   display: inline-flex;
