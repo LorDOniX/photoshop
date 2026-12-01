@@ -2,6 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { averageColor, parseHex, toHex } from '../src/core/color';
 import { restoreAlphaData } from '../src/core/paint/alpha';
 import { placeDabs, smoothTowards } from '../src/core/paint/dabs';
+import {
+  allTipShapes,
+  dabSpacing,
+  DEFAULT_TIP,
+  getTipShape,
+  isPlainTip,
+  MAX_TIP_SIZE,
+  normalizeTip,
+  registerTipShape,
+  seededRandom,
+  softness,
+  tipDabs,
+  tipReach,
+  tipShapeFromImage,
+  unregisterTipShape,
+} from '../src/core/paint/brushTip';
 import { multiplyMasks, softenEdge } from '../src/core/paint/fill';
 import { buildLut, gradientParam, gradientStops, presetStops, renderGradient, reverseGradient, sampleGradient, snapAngle, twoColorGradient, type GradientDef } from '../src/core/paint/gradient';
 import { SelectionMask } from '../src/core/selection/SelectionMask';
@@ -186,5 +202,114 @@ describe('otisky štětce', () => {
     expect(smoothTowards(P(0, 0), P(10, 20, 0.5), 0)).toEqual(P(10, 20, 0.5));
     expect(smoothTowards(P(0, 0), P(10, 0), 0.5).x).toBeCloseTo(5.5);
     expect(smoothTowards(P(0, 0), P(10, 0), 1).x).toBeCloseTo(1);
+  });
+});
+
+describe('tvar a dynamika štětce', () => {
+  const p = { x: 10, y: 20, pressure: 1 };
+  const none = { pressureSize: false, pressureOpacity: false };
+  /** Generátor, který vrací pořád stejné číslo. */
+  const constant = (v: number) => () => v;
+
+  it('výchozí špička = jeden otisk v bodě bez změn', () => {
+    expect(isPlainTip(DEFAULT_TIP)).toBe(true);
+    expect(tipDabs(p, 1, 20, DEFAULT_TIP, none, Math.random)).toEqual([{ x: 10, y: 20, scale: 1, rotation: -0, roundness: 1, flow: 1, opacity: 1 }]);
+    expect(tipReach(20, DEFAULT_TIP)).toBe(10);
+    for (const patch of [{ hardness: 0.5 }, { roundness: 0.5 }, { shape: 'builtin:star' }, { scatter: 1 }, { count: 2 }, { flowJitter: 0.1 }]) {
+      expect(isPlainTip({ ...DEFAULT_TIP, ...patch })).toBe(false);
+    }
+    // Úhel a rozestup souvislou čáru nemění.
+    expect(isPlainTip({ ...DEFAULT_TIP, angle: 30, spacing: 0.5 })).toBe(true);
+  });
+
+  it('normalizace uložené špičky', () => {
+    expect(normalizeTip(undefined)).toEqual(DEFAULT_TIP);
+    const t = normalizeTip({ hardness: 2, roundness: 0, count: 3.6, spacing: Number.NaN, angle: 400, shape: 5 as unknown as string });
+    expect([t.hardness, t.roundness, t.count, t.spacing, t.angle, t.shape]).toEqual([1, 0.01, 4, DEFAULT_TIP.spacing, 180, null]);
+  });
+
+  it('tlak, kolísání velikosti a nejmenší průměr', () => {
+    const half = { ...p, pressure: 0.5 };
+    expect(tipDabs(half, 0, 20, DEFAULT_TIP, { pressureSize: true, pressureOpacity: true }, Math.random)[0]).toMatchObject({ scale: 0.5, opacity: 0.5 });
+    // Tlak skoro nulový – otisk nezmizí úplně.
+    expect(tipDabs({ ...p, pressure: 0 }, 0, 20, DEFAULT_TIP, { pressureSize: true, pressureOpacity: false }, Math.random)[0].scale).toBe(0.02);
+    const jitter = { ...DEFAULT_TIP, sizeJitter: 1 };
+    expect(tipDabs(p, 0, 20, jitter, none, constant(0.75))[0].scale).toBeCloseTo(0.25);
+    expect(tipDabs(p, 0, 20, { ...jitter, minDiameter: 0.4 }, none, constant(0.75))[0].scale).toBeCloseTo(0.4);
+    expect(tipDabs(half, 0, 20, { ...DEFAULT_TIP, minDiameter: 0.8 }, { pressureSize: true, pressureOpacity: false }, Math.random)[0].scale).toBe(0.8);
+  });
+
+  it('úhel, směr tahu, kulatost', () => {
+    const tip = { ...DEFAULT_TIP, angle: 90, roundness: 0.5 };
+    expect(tipDabs(p, 0, 20, tip, none, Math.random)[0]).toMatchObject({ rotation: -Math.PI / 2, roundness: 0.5 });
+    expect(tipDabs(p, 1, 20, { ...tip, angleFollow: true }, none, Math.random)[0].rotation).toBeCloseTo(1 - Math.PI / 2);
+    // Kolísání úhlu 100 % = ±180°.
+    expect(tipDabs(p, 0, 20, { ...DEFAULT_TIP, angleJitter: 1 }, none, constant(1))[0].rotation).toBeCloseTo(Math.PI);
+    expect(tipDabs(p, 0, 20, { ...tip, roundnessJitter: 0.5 }, none, constant(1))[0].roundness).toBeCloseTo(0.25);
+  });
+
+  it('rozptyl kolmo na tah (s oběma osami i podél), počet otisků', () => {
+    const tip = { ...DEFAULT_TIP, scatter: 1 };
+    // Tah doprava: rozptyl jen svisle, nejvýš ± průměr.
+    const right = tipDabs(p, 0, 20, tip, none, constant(1))[0];
+    expect([right.x, right.y]).toEqual([10, 40]);
+    // Tah dolů: rozptyl vodorovně.
+    const down = tipDabs(p, Math.PI / 2, 20, tip, none, constant(0))[0];
+    expect(down.x).toBeCloseTo(30);
+    expect(down.y).toBeCloseTo(20);
+    const both = tipDabs(p, 0, 20, { ...tip, scatterBothAxes: true }, none, constant(1))[0];
+    expect([both.x, both.y]).toEqual([30, 40]);
+    expect(tipReach(20, tip)).toBe(30);
+    // Rozestup od kratší osy, nejméně půl pixelu.
+    expect(dabSpacing(20, { ...DEFAULT_TIP, spacing: 0.5, roundness: 0.5 })).toBe(5);
+    expect(dabSpacing(2, DEFAULT_TIP)).toBe(0.5);
+    expect(tipDabs(p, 0, 20, { ...DEFAULT_TIP, count: 5 }, none, Math.random)).toHaveLength(5);
+    expect(tipDabs(p, 0, 20, { ...DEFAULT_TIP, count: 5, countJitter: 1 }, none, constant(0.99))).toHaveLength(1);
+  });
+
+  it('kolísání krytí a toku', () => {
+    const d = tipDabs({ ...p, pressure: 0.5 }, 0, 20, { ...DEFAULT_TIP, opacityJitter: 0.5, flowJitter: 1 }, { pressureSize: false, pressureOpacity: true }, constant(0.5));
+    expect(d[0].opacity).toBeCloseTo(0.375);
+    expect(d[0].flow).toBeCloseTo(0.5);
+  });
+
+  it('měkký okraj a generátor se semínkem', () => {
+    expect(softness(0.3, 0.5)).toBe(1);
+    expect(softness(0.75, 0.5)).toBeCloseTo(0.5);
+    expect(softness(1, 0)).toBe(0);
+    expect(softness(0.2, 0)).toBeGreaterThan(softness(0.6, 0));
+    const a = seededRandom(1);
+    const b = seededRandom(1);
+    const values = Array.from({ length: 100 }, () => a());
+    expect(values).toEqual(Array.from({ length: 100 }, () => b()));
+    expect(Math.min(...values)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...values)).toBeLessThan(1);
+  });
+
+  it('tvar z obrazu: tmavé kreslí, oříznutí, zmenšení', () => {
+    const img = { width: 6, height: 4, data: solid(6, 4, [255, 255, 255, 255]) };
+    // Černý obdélník 2 × 2 na (1, 1) a šedý pixel na (4, 2).
+    for (const [x, y] of [[1, 1], [2, 1], [1, 2], [2, 2]]) img.data.set([0, 0, 0, 255], (y * 6 + x) * 4);
+    img.data.set([128, 128, 128, 255], (2 * 6 + 4) * 4);
+    const s = tipShapeFromImage('t', 'T', img)!;
+    expect([s.width, s.height]).toEqual([4, 2]);
+    expect(Array.from(s.alpha)).toEqual([255, 255, 0, 0, 255, 255, 0, 127]);
+    // Průhledné pixely nekreslí.
+    expect(tipShapeFromImage('t', 'T', { width: 2, height: 2, data: solid(2, 2, [0, 0, 0, 0]) })).toBeNull();
+    const big = tipShapeFromImage('t', 'T', { width: 1000, height: 250, data: solid(1000, 250, [0, 0, 0, 255]) })!;
+    expect([big.width, big.height]).toEqual([MAX_TIP_SIZE, 125]);
+    expect(big.alpha.every((v) => v === 255)).toBe(true);
+  });
+
+  it('vestavěné tvary a registr', () => {
+    const ids = allTipShapes().map((s) => s.id);
+    expect(ids).toEqual(expect.arrayContaining(['builtin:square', 'builtin:star', 'builtin:chalk']));
+    const star = getTipShape('builtin:star')!;
+    expect(star.alpha[32 * 64 + 32]).toBe(255);
+    expect(star.alpha[0]).toBe(0);
+    registerTipShape({ id: 'user:x', name: 'X', width: 1, height: 1, alpha: new Uint8ClampedArray([255]) });
+    expect(getTipShape('user:x')?.name).toBe('X');
+    unregisterTipShape('user:x');
+    expect(getTipShape('user:x')).toBeUndefined();
   });
 });

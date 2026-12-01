@@ -5,6 +5,7 @@
 
 import type { ViewOptions } from '../core/Editor';
 import type { GridSettings } from '../core/guides';
+import type { BrushTip } from '../core/paint/brushTip';
 
 const KEY = 'photoshop-ts:preferences';
 
@@ -15,6 +16,8 @@ export interface Preferences {
   viewOptions?: Partial<ViewOptions>;
   /** Krok a vzhled mřížky. */
   grid?: Partial<GridSettings>;
+  /** Tvar a dynamika štětce (panel Štětec). */
+  brushTip?: Partial<BrushTip>;
 }
 
 export function loadPreferences(): Preferences {

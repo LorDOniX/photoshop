@@ -1,10 +1,11 @@
 import { createCanvas, get2d } from '../core/canvas';
 import type { GradientDef } from '../core/paint/gradient';
 import { patternCanvas, registerPattern, unregisterPattern, type PatternDef } from '../core/patterns';
+import { registerTipShape, unregisterTipShape, type TipShape } from '../core/paint/brushTip';
 
 /*
- * Uživatelská knihovna přechodů a vzorků, uložená v prohlížeči (localStorage). Vzorky jsou jako PNG
- * (data URL). Nedostupné nebo plné úložiště se ohlásí výjimkou při ukládání; čtení selže tiše.
+ * Uživatelská knihovna přechodů, vzorků a tvarů štětce, uložená v prohlížeči (localStorage). Vzorky a tvary
+ * jsou jako PNG (data URL, tvar = alfa). Nedostupné nebo plné úložiště se ohlásí výjimkou při ukládání; čtení selže tiše.
  */
 
 const KEY = 'photoshop-ts:library';
@@ -12,15 +13,16 @@ const KEY = 'photoshop-ts:library';
 interface StoredLibrary {
   gradients: Array<{ name: string; def: GradientDef }>;
   patterns: Array<{ id: string; name: string; png: string }>;
+  tips: Array<{ id: string; name: string; png: string }>;
 }
 
 function read(): StoredLibrary {
   try {
     const raw = localStorage.getItem(KEY);
     const lib = raw ? (JSON.parse(raw) as Partial<StoredLibrary>) : {};
-    return { gradients: lib.gradients ?? [], patterns: lib.patterns ?? [] };
+    return { gradients: lib.gradients ?? [], patterns: lib.patterns ?? [], tips: lib.tips ?? [] };
   } catch {
-    return { gradients: [], patterns: [] };
+    return { gradients: [], patterns: [], tips: [] };
   }
 }
 
@@ -86,4 +88,44 @@ export async function decodePattern(id: string, name: string, src: string): Prom
   ctx.drawImage(img, 0, 0);
   const data = ctx.getImageData(0, 0, c.width, c.height).data;
   return { id, name, width: c.width, height: c.height, data };
+}
+
+// ---- tvary štětce ----
+
+/** Načte uložené tvary štětce do registru (při startu aplikace). */
+export async function loadUserTipShapes(): Promise<void> {
+  for (const t of read().tips) {
+    try {
+      const p = await decodePattern(t.id, t.name, t.png);
+      const alpha = new Uint8ClampedArray(p.width * p.height);
+      for (let i = 0; i < alpha.length; i++) alpha[i] = p.data[i * 4 + 3];
+      registerTipShape({ id: t.id, name: t.name, width: p.width, height: p.height, alpha });
+    } catch {
+      // Poškozený záznam přeskočíme.
+    }
+  }
+}
+
+/** Uloží tvar do knihovny a zaregistruje ho (při plném úložišti zaregistruje a vyhodí výjimku). */
+export function addUserTipShape(t: TipShape): void {
+  registerTipShape(t);
+  const c = createCanvas(t.width, t.height);
+  const ctx = get2d(c);
+  const img = ctx.createImageData(t.width, t.height);
+  for (let i = 0; i < t.alpha.length; i++) img.data[i * 4 + 3] = t.alpha[i];
+  ctx.putImageData(img, 0, 0);
+  const lib = read();
+  lib.tips.push({ id: t.id, name: t.name, png: c.toDataURL('image/png') });
+  write(lib);
+}
+
+export function removeUserTipShape(id: string): void {
+  unregisterTipShape(id);
+  const lib = read();
+  lib.tips = lib.tips.filter((t) => t.id !== id);
+  try {
+    write(lib);
+  } catch {
+    // Bez úložiště tvar zmizí jen do zavření stránky.
+  }
 }

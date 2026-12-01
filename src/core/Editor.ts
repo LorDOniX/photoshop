@@ -51,6 +51,7 @@ import { extractPixels, layerAlphaMask, maskToCanvas, rasterizeMask, samplePixel
 import { growSelection } from './selection/floodFill';
 import { SelectionMask, type SelectionMode } from './selection/SelectionMask';
 import { Viewport } from './Viewport';
+import { DEFAULT_TIP, normalizeTip, type BrushTip } from './paint/brushTip';
 import { ActionRegistry } from './actions';
 import { compositeLayers, flattenDocument } from '../render/composite';
 import { ToolRegistry, type Tool } from '../tools/Tool';
@@ -76,6 +77,8 @@ interface EditorEvents {
   /** Změna pohledu nebo pozice kurzoru – stačí překreslit. */
   view: void;
   settings: EditorSettings;
+  /** Tvar a dynamika štětce (panel Štětec). */
+  brushTip: BrushTip;
   selectionOptions: SelectionOptions;
   /** Přepnutí cíle úprav mezi pixely vrstvy a její maskou. */
   target: boolean;
@@ -150,6 +153,8 @@ export class Editor extends Emitter<EditorEvents> {
   /** Pozice kurzoru nad plátnem v souřadnicích dokumentu. */
   pointer: { x: number; y: number } | null = null;
   settings: EditorSettings = { color: '#000000', secondaryColor: '#ffffff', brushSize: 20, brushOpacity: 1 };
+  /** Tvar a dynamika štětce – sdílí Štětec, Guma a Tužka. */
+  brushTip: BrushTip = { ...DEFAULT_TIP };
   selectionOptions: SelectionOptions = { ...DEFAULT_SELECTION_OPTIONS };
   /** Schránka aplikace (Ctrl+C / Ctrl+V) – pixely i s pozicí v dokumentu. */
   clipboard: { canvas: HTMLCanvasElement; x: number; y: number } | null = null;
@@ -314,6 +319,11 @@ export class Editor extends Emitter<EditorEvents> {
   updateSettings(patch: Partial<EditorSettings>): void {
     this.settings = { ...this.settings, ...patch };
     this.emit('settings', this.settings);
+  }
+
+  updateBrushTip(patch: Partial<BrushTip>): void {
+    this.brushTip = normalizeTip({ ...this.brushTip, ...patch });
+    this.emit('brushTip', this.brushTip);
   }
 
   /** Překreslení bez změny dokumentu (pohled, kurzor, overlay nástroje). */

@@ -11,7 +11,7 @@ export interface AppMenus {
   /** Pravé tlačítko na náhledu masky. */
   maskContext: MenuItem[];
   /** Nabídky ≡ jednotlivých panelů. */
-  panels: Record<'history' | 'swatches' | 'layers' | 'channels' | 'paths', MenuItem[]>;
+  panels: Record<'history' | 'swatches' | 'layers' | 'channels' | 'paths' | 'brush', MenuItem[]>;
 }
 
 /**
@@ -84,6 +84,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     'edit.stroke',
     '-',
     'edit.definePattern',
+    'edit.defineBrush',
     '-',
     'edit.freeTransform',
     sub('Transformovat', [
@@ -99,7 +100,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
       'transform.flipV',
     ]),
     '-',
-    sub('Definovat', ['edit.definePattern', todo('Štětec'), todo('Vlastní tvar')]),
+    sub('Definovat', ['edit.definePattern', 'edit.defineBrush', todo('Vlastní tvar')]),
     '-',
     'edit.preferences',
   ];
@@ -229,7 +230,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
   ];
 
   const windowMenu: MenuItem[] = [
-    todo('Štětec'),
+    'window.brush',
     'window.channels',
     todo('Znak'),
     todo('Histogram'),
@@ -296,6 +297,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     maskContext: ['mask.toggle', 'mask.delete', 'mask.apply', '-', 'mask.toSelection'],
     panels: {
       history: ['history.clear', todo('Nový snímek')],
+      brush: ['edit.defineBrush', 'brush.reset'],
       swatches: [todo('Přidat barvu popředí'), todo('Načíst vzorník…'), todo('Obnovit výchozí')],
       layers: [
         todo('Filtr'),

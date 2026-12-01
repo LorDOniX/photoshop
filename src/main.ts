@@ -1,7 +1,7 @@
 import './styles.css';
 import { Compass, Image as ImageIcon, Info, Paintbrush, Pilcrow, SlidersHorizontal } from 'lucide';
 import { registerActions } from './app/actions';
-import { loadPreferences } from './app/preferences';
+import { loadPreferences, savePreferences } from './app/preferences';
 import { buildMenus } from './app/menus';
 import { Editor } from './core/Editor';
 import { ImageDocument } from './core/ImageDocument';
@@ -9,7 +9,7 @@ import { Layer } from './core/Layer';
 import { baseName } from './io/files';
 import { PROJECT_EXTENSION, loadProject } from './io/project';
 import { AutoSaver, deleteAutosave, listAutosaves } from './io/autosave';
-import { loadUserPatterns } from './io/library';
+import { loadUserPatterns, loadUserTipShapes } from './io/library';
 import { isPsdFile, loadPsd } from './io/psd';
 import { BrushTool } from './tools/BrushTool';
 import { CropTool } from './tools/CropTool';
@@ -38,6 +38,7 @@ import { MarqueeTool } from './tools/selection/MarqueeTool';
 import { QuickSelectTool } from './tools/selection/QuickSelectTool';
 import { CanvasView } from './ui/CanvasView';
 import { Dock, TabbedPanel } from './ui/Dock';
+import { BrushPanel } from './ui/BrushPanel';
 import { InfoPanel } from './ui/InfoPanel';
 import { NavigatorPanel } from './ui/NavigatorPanel';
 import { DocumentTabs, StatusBar } from './ui/DocumentTabs';
@@ -57,9 +58,13 @@ const editor = new Editor();
 const prefs = loadPreferences();
 // Uživatelské vzorky z knihovny (asynchronně – vrstvy s nimi se překreslí, až se načtou).
 void loadUserPatterns();
+void loadUserTipShapes();
 if (prefs.historyMemoryLimit) editor.setHistoryMemoryLimit(prefs.historyMemoryLimit);
 if (prefs.viewOptions) editor.setViewOptions(prefs.viewOptions);
 if (prefs.grid) editor.setGrid(prefs.grid);
+if (prefs.brushTip) editor.updateBrushTip(prefs.brushTip);
+// Tvar a dynamika štětce se pamatují (malý záznam – ukládá se hned při každé změně).
+editor.on('brushTip', () => savePreferences({ brushTip: editor.brushTip }));
 // Jen ve vývojovém režimu – pro ladění v konzoli prohlížeče.
 if (import.meta.env.DEV) Object.assign(window, { editor, idle });
 editor.on('notice', (message) => showToast(message));
@@ -212,10 +217,12 @@ const historyGroup = new TabbedPanel(editor.actions, [
   { id: 'info', title: 'Info', element: infoPanel.element, onShow: () => infoPanel.update() },
   { id: 'navigator', title: 'Navigátor', element: navigatorPanel.element, onShow: () => navigatorPanel.update(true) },
 ]);
+const brushPanel = new BrushPanel(editor);
 const layersGroup = new TabbedPanel(editor.actions, [
   { id: 'layers', title: 'Vrstvy', element: new LayersPanel(editor, { row: menus.layerContext, mask: menus.maskContext }).element, menu: menus.panels.layers },
   { id: 'channels', title: 'Kanály', element: createChannelsPanel(), menu: menus.panels.channels },
   { id: 'paths', title: 'Cesty', element: createPathsPanel(), menu: menus.panels.paths },
+  { id: 'brush', title: 'Štětec', element: brushPanel.element, menu: menus.panels.brush, onShow: () => brushPanel.update() },
 ]);
 dock = new Dock(
   [
@@ -224,7 +231,7 @@ dock = new Dock(
       { icon: Compass, title: 'Navigátor', panel: 'navigator' },
       { icon: SlidersHorizontal, title: 'Vlastnosti' },
     ],
-    [{ icon: Paintbrush, title: 'Štětec' }],
+    [{ icon: Paintbrush, title: 'Štětec', panel: 'brush' }],
     [
       { icon: 'Tt', title: 'Znak' },
       { icon: Pilcrow, title: 'Odstavec' },

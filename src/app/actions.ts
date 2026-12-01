@@ -2,6 +2,7 @@ import { adjustmentActions, editAdjustmentLayer } from './adjustments';
 import { editFillLayer, fillLayerActions } from './fillLayers';
 import { filterActions } from './filters';
 import { definePattern, fillWithPattern } from './patternActions';
+import { defineBrush } from './brushActions';
 import type { Action } from '../core/actions';
 import type { Editor, ViewOptions } from '../core/Editor';
 import { createBlankDocument } from '../core/ImageDocument';
@@ -13,6 +14,7 @@ import { EFFECT_KINDS, EFFECT_NAMES, hasActiveEffects } from '../core/effects';
 
 const MB = 1024 * 1024;
 import type { StrokePosition } from '../core/paint/stroke';
+import { DEFAULT_TIP } from '../core/paint/brushTip';
 import type { SelectionMask } from '../core/selection/SelectionMask';
 import { exportImage, exportSlices, type ExportFormat } from '../io/export';
 import { baseName, canvasToBlob, downloadBlob, pickFile, pickFiles } from '../io/files';
@@ -259,6 +261,11 @@ export function registerActions(editor: Editor, app: AppContext): void {
       id: 'edit.definePattern',
       label: 'Definovat vzorek…',
       run: () => void definePattern(editor),
+    },
+    {
+      id: 'edit.defineBrush',
+      label: 'Definovat štětec…',
+      run: () => void defineBrush(editor),
     },
     {
       id: 'edit.fillBg',
@@ -837,6 +844,24 @@ export function registerActions(editor: Editor, app: AppContext): void {
       shortcuts: [']'],
       run: () => editor.updateSettings({ brushSize: Math.min(500, Math.round(editor.settings.brushSize * 1.2) + 1) }),
     },
+    // Tvrdost kulaté špičky po 25 % (jako ve Photoshopu).
+    {
+      id: 'brush.softer',
+      label: 'Měkčí štětec',
+      shortcuts: ['Shift+['],
+      run: () => editor.updateBrushTip({ hardness: Math.max(0, Math.ceil(editor.brushTip.hardness * 4 - 1e-9) / 4 - 0.25) }),
+    },
+    {
+      id: 'brush.harder',
+      label: 'Tvrdší štětec',
+      shortcuts: ['Shift+]'],
+      run: () => editor.updateBrushTip({ hardness: Math.min(1, Math.floor(editor.brushTip.hardness * 4 + 1e-9) / 4 + 0.25) }),
+    },
+    {
+      id: 'brush.reset',
+      label: 'Výchozí štětec',
+      run: () => editor.updateBrushTip({ ...DEFAULT_TIP }),
+    },
   );
 
   // ---- Obraz → Úpravy ----
@@ -874,6 +899,7 @@ export function registerActions(editor: Editor, app: AppContext): void {
   ];
   editor.actions.register({ id: 'window.info', label: 'Info', run: () => app.showPanel('info') });
   editor.actions.register({ id: 'window.navigator', label: 'Navigátor', run: () => app.showPanel('navigator') });
+  editor.actions.register({ id: 'window.brush', label: 'Štětec', shortcuts: ['F5'], run: () => app.showPanel('brush') });
   for (const [id, label] of panels) editor.actions.register({ id: `window.${id}`, label, run: () => app.showPanel(id) });
 }
 

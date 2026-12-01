@@ -631,12 +631,44 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   tlak 0,3 → tah 6 px místo 20, tlak 0,5 → krytí 50 % i po přejetí, airbrush za 0,8 s ztmaví bod z 10 % na 84 %,
   razítko nakreslí to, co ukázal náhled.
 
+## Verze 0.32 – Tvar a dynamika štětce, panel Štětec, Definovat štětec (hotovo)
+
+- paint/brushTip.ts: `BrushTip` (tvar z obrázku nebo kulatý s tvrdostí, úhel, kulatost, rozestup; kolísání velikosti
+  s nejmenším průměrem, úhlu, kulatosti, úhel podle směru tahu; rozptyl jednou nebo oběma osami, počet a jeho kolísání;
+  kolísání krytí a toku), `normalizeTip` (uložené hodnoty, meze), `tipDabs` – z bodu tahu udělá otisky (měřítko z tlaku
+  a kolísání, natočení, posun kolmo / podél směru tahu, tok a strop krytí), generátor náhody se předává (v testech
+  a náhledu se semínkem). `dabSpacing` měří rozestup od kratší osy otisku (úzká kaligrafická špička nemá zubatý okraj),
+  `tipReach` = dosah otisku pro obdélník překreslení (tvar z obrázku × √2, rozptyl). Registr tvarů: vestavěné čtverec,
+  hvězda a křída (rastrované s převzorkováním), `tipShapeFromImage` – krytí = (255 − jas) × alfa, ořez na kresbu,
+  zmenšení průměrováním na nejvýš 500 px.
+- paint/brushDraw.ts: `createTipPaint` připraví špičku pro tah – ostrá kulatá = elipsa, měkká = radiální přechod
+  v jednotkovém kruhu (průběh `softness`: plné krytí do tvrdosti, pak hladký pokles), tvar = obarvený obrázek zmenšený
+  na průměr; otisk se kreslí s transformací (posun, natočení, měřítko × kulatost). Strop krytí: elipsa, u tvaru jeho
+  obrys v šedé (64 úrovní, kešované). Náhled špičky a esovitý náhled tahu pro panel.
+- BrushTool: špička se bere z `editor.brushTip` na začátku tahu; tah z otisků i při jiné než výchozí špičce (výchozí
+  dál kreslí souvislou čarou), směr tahu se drží pro natočení a rozptyl, strop krytí i pro kolísání krytí. Tužka má
+  vždy ostrý okraj. Obrys kurzoru podle úhlu a kulatosti (tvar jako obdélník). V liště voleb náhled špičky (otevře
+  panel) a *Tvrdost* (ne u tužky).
+- Editor: `brushTip` + `updateBrushTip` (událost `brushTip`), ukládá se do předvoleb hned při změně. Akce
+  `window.brush` (F5), `brush.softer` / `brush.harder` (Shift+[ / ], po 25 %), `brush.reset`, `edit.defineBrush`.
+- ui/BrushPanel.ts: záložka Štětec ve spodní skupině doku – mřížka špiček (kulatá tvrdá / měkká, tvary, vlastní
+  se smazáním), oddíly Tvar špičky, Dynamika tvaru, Rozptyl, Přenos (posuvník + číslo, dvojklik = výchozí), náhled
+  tahu přes šířku panelu.
+- io/library.ts: vlastní tvary v knihovně jako PNG s alfou (`tips`), načtení při startu.
+- Testy: výchozí špička, normalizace, tlak a kolísání velikosti s nejmenším průměrem, úhel / směr tahu / kulatost,
+  rozptyl kolmo i oběma osami, počet, kolísání krytí a toku, rozestup, průběh měkkosti, generátor se semínkem,
+  tvar z obrazu (tmavé kreslí, ořez, zmenšení), registr. E2e: výchozí tah beze změny, měkká vs. tvrdá špička, kulatost
+  a úhel, úhel podle směru tahu, rozptyl, tvar čtverec, kolísání krytí a velikosti, tužka jen ostré pixely, guma
+  s měkkou špičkou a zpět, měkká špička v masce, Shift+[ / ], F5 a panel (číslo, výběr tvaru), zapamatování po obnovení
+  stránky, Definovat štětec (60 × 20 px, velikost 60) a jeho zachování po obnovení a smazání; regrese toku a tlaku z 0.31.
+
 ## Plán dalších verzí
 
 ### Další
 - Rychlý výběr ve workeru (každý bod tahu je malá výplň – zatím stačí hlavní vlákno); úpravy obrazu po pruzích.
 - Obrys (kontura) úkosu, záře a saténu; vzorek jako zdroj plechovky a štětce; styly skupin.
 - Svislý text, styly odstavce.
-- Retušování ve workeru; tlak pera i u gumy a nástrojů retuše; tvary a dynamika štětce (panel Štětec).
+- Retušování ve workeru; tlak pera, tvar a dynamika špičky i u razítka a nástrojů retuše; předvolby štětce
+  (uložené kombinace tvaru a dynamiky), barevná dynamika, textura a duální štětec.
 - Řezy podle vrstev (řez z obsahu vrstvy, který se posouvá s ní), zamknutí řezů; perspektivní oříznutí.
 - Výkon dál: předskládání i uvnitř skupin s krytím / režimem / maskou (izolovaná skupina), případně WebGL.

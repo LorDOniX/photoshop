@@ -17,7 +17,7 @@ npm run build    # typová kontrola + produkční build do dist/
 
 Rozložení vychází z [Photopea](https://www.photopea.com/): horní menu, lišta voleb aktivního nástroje, vlevo nástroje
 ve skupinách (pravé tlačítko nebo podržení rozbalí skupinu), pravítka, záložky dokumentů a vpravo dok
-se sloupcem ikon a panely Historie | Vzorník | Info | Navigátor a Vrstvy | Kanály | Cesty.
+se sloupcem ikon a panely Historie | Vzorník | Info | Navigátor a Vrstvy | Kanály | Cesty | Štětec.
 
 Funkce, které ještě nejsou hotové, jsou v UI **připravené**: položky menu jsou zašedlé, připravené nástroje
 mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic nedělají.
@@ -55,7 +55,8 @@ mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic ned
 | Kopírovat / Kopírovat sloučené / Vyjmout / Vložit | `Ctrl+C` / `Ctrl+Shift+C` / `Ctrl+X` / `Ctrl+V` |
 | Vrstva kopírováním / vyjmutím | `Ctrl+J` / `Ctrl+Shift+J` |
 | Upravovat masku / pixely vrstvy | `Ctrl+\` nebo klik na náhled masky / vrstvy |
-| Velikost štětce | `[` `]` |
+| Velikost štětce / tvrdost (po 25 %) | `[` `]` / `Shift+[` `Shift+]` |
+| Panel Štětec (tvar a dynamika) | `F5` |
 | Prohodit / výchozí barvy | `X` / `D` |
 | Posun pohledu | dva prsty na touchpadu (všemi směry), kolečko myši (Shift = vodorovně), mezerník + tažení, prostřední tlačítko |
 | Zoom (k místu kurzoru) | sevření prstů, `Ctrl` / `Cmd` / `Alt` + kolečko nebo dva prsty, `Ctrl++` / `Ctrl+-`, `Ctrl+0` přizpůsobit, `Ctrl+1` pixel na pixel |
@@ -206,6 +207,17 @@ ořezaná vrstva má šipku). Základem může být i skupina – ořezané vrst
 hned plným krytím). *Airbrush* přidává barvu, i když se kurzor nehýbe (s tokem pod 100 %). *Vyhlazení* zklidní roztřesený
 tah (čára se táhne za kurzorem, po puštění dojede do konce). Tlak pera (jen u pera, myš a dotyk mají plný tlak) může
 ovládat *krytí* (místo se při přejetí nesčítá – platí nejsilnější tlak) a *velikost*.
+
+**Panel Štětec** (`F5`, Okno → Štětec, ikona štětce v doku nebo klik na náhled špičky v liště voleb): tvar a dynamika
+sdílené Štětcem, Gumou a Tužkou, prohlížeč si je pamatuje. Nahoře výběr špičky – kulatá tvrdá a měkká, vestavěné tvary
+(čtverec, hvězda, křída) a vlastní tvary (smazat křížkem). *Tvar špičky*: velikost, tvrdost (jen kulatá špička, i v liště
+voleb), úhel, kulatost a rozestup (v násobcích šířky otisku). *Dynamika tvaru*: kolísání velikosti s nejmenším průměrem
+(platí i pro tlak pera), kolísání úhlu, úhel podle směru tahu, kolísání kulatosti. *Rozptyl*: posun otisků kolmo na tah
+(s *Obě osy* i podél), počet otisků v bodě a jeho kolísání. *Přenos*: kolísání krytí (strop krytí otisku jako u tlaku)
+a toku. Dole je náhled tahu, dvojklik na posuvník vrátí výchozí hodnotu, nabídka ≡ panelu má *Výchozí štětec*.
+Tužka tvrdost nepoužívá (kreslí vždy ostře). **Úpravy → Definovat štětec…** udělá tvar špičky ze sloučeného obrazu
+ve výběru (bez výběru z celého plátna): tmavé pixely kreslí, bílé a průhledné ne; tvar se ořízne na kresbu, delší strana
+má nejvýš 500 px, uloží se do knihovny v prohlížeči a štětec ho hned použije ve velikosti tvaru.
 
 **Tužka** kreslí bez vyhlazení (ostré pixely; *Automatické mazání* = tah začatý na barvě popředí kreslí barvou pozadí).
 **Kouzelná guma** jedním klikem vymaže oblast podobné barvy. **Guma pozadí** maže v kruhu štětce jen barvu podobnou té pod
