@@ -20,6 +20,7 @@ export function placeholderAction(id: string, label: string, ...shortcuts: strin
 
 const CODE_KEYS: Record<string, string> = {
   Semicolon: ';',
+  Quote: "'",
   BracketLeft: '[',
   BracketRight: ']',
   Backslash: '\\',

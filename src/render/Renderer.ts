@@ -1,5 +1,6 @@
 import { createCanvas, get2d, unionRect, type Rect } from '../core/canvas';
 import type { Editor } from '../core/Editor';
+import { gridLines, gridStep } from '../core/guides';
 import { outlinePath } from '../core/selection/raster';
 import { CompositeCache } from './CompositeCache';
 
@@ -213,9 +214,58 @@ export class Renderer {
     }
 
     const o = this.editor.viewOptions;
+    this.drawGrid(ctx);
     if (o.extras && o.selectionEdges) this.drawSelection(ctx, dpr);
     this.drawGuides(ctx);
     this.editor.activeTool?.drawOverlay?.(ctx, this.editor);
+  }
+
+  /**
+   * Mřížka přes viditelnou část dokumentu. Dílky jsou slabší; čáry hustší než 5 px obrazovky se vynechají
+   * (při oddálení zbydou jen hlavní čáry, případně nic).
+   */
+  private drawGrid(ctx: CanvasRenderingContext2D): void {
+    if (!this.editor.gridVisible) return;
+    const { doc, viewport: vp, grid } = this.editor;
+    const sub = Math.max(1, Math.round(grid.subdivisions));
+    const step = gridStep(grid);
+    const MIN = 5;
+    const [drawStep, every] = step * vp.zoom >= MIN ? [step, sub] : grid.spacing * vp.zoom >= MIN ? [grid.spacing, 1] : [0, 1];
+    if (!drawStep) return;
+    const tl = vp.toDoc(0, 0);
+    const br = vp.toDoc(vp.width, vp.height);
+    const x0 = Math.max(0, tl.x);
+    const y0 = Math.max(0, tl.y);
+    const x1 = Math.min(doc.width, br.x);
+    const y1 = Math.min(doc.height, br.y);
+    if (x1 < x0 || y1 < y0) return;
+    const left = vp.panX + x0 * vp.zoom;
+    const right = vp.panX + x1 * vp.zoom;
+    const top = vp.panY + y0 * vp.zoom;
+    const bottom = vp.panY + y1 * vp.zoom;
+    const major = new Path2D();
+    const minor = new Path2D();
+    for (const l of gridLines(x0, x1, drawStep, every)) {
+      const x = Math.round(vp.panX + l.pos * vp.zoom) + 0.5;
+      const p = l.major ? major : minor;
+      p.moveTo(x, top);
+      p.lineTo(x, bottom);
+    }
+    for (const l of gridLines(y0, y1, drawStep, every)) {
+      const y = Math.round(vp.panY + l.pos * vp.zoom) + 0.5;
+      const p = l.major ? major : minor;
+      p.moveTo(left, y);
+      p.lineTo(right, y);
+    }
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = grid.color;
+    ctx.setLineDash(grid.style === 'dashed' ? [6, 4] : grid.style === 'dots' ? [1, 3] : []);
+    ctx.stroke(major);
+    ctx.globalAlpha = 0.45;
+    ctx.setLineDash(grid.style === 'lines' ? [] : [1, 3]);
+    ctx.stroke(minor);
+    ctx.restore();
   }
 
   /** Vodítka přes celý pohled (azurová čára 1 px); tažené vodítko i při skrytých vodítkách. */

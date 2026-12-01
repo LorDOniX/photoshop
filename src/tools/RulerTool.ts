@@ -3,7 +3,7 @@ import type { Editor } from '../core/Editor';
 import type { ImageDocument } from '../core/ImageDocument';
 import { measure, straightenAngle, type RulerLine } from '../core/measure';
 import { TransformSession } from '../core/transform/session';
-import { textButton } from '../ui/controls';
+import { checkbox, textButton } from '../ui/controls';
 import { h } from '../ui/dom';
 import type { Tool, ToolOptionsUI, ToolPointer } from './Tool';
 
@@ -11,7 +11,8 @@ import type { Tool, ToolOptionsUI, ToolPointer } from './Tool';
  * Pravítko (I): tažením se změří úsečka – v liště je počátek (X, Y), rozměry (Š, V), úhel (Ú, proti směru hodinových
  * ručiček od vodorovné, jako ve Photoshopu) a délka (D). Tažení konce úsečky ji upraví, Shift = úhel po 45°.
  * *Narovnat vrstvu* otočí aktivní vrstvu (s výběrem vybrané pixely) tak, aby úsečka byla vodorovná, nebo svislá,
- * pokud má blíž ke svislé – jeden krok historie. Úsečka patří dokumentu a do historie se nezapisuje.
+ * pokud má blíž ke svislé – jeden krok historie. *Narovnat obraz* otočí celý dokument, s volbou *Oříznout* ho zároveň
+ * ořízne na největší obdélník bez průhledných rohů. Úsečka patří dokumentu a do historie se nezapisuje.
  */
 
 const HIT = 8;
@@ -26,6 +27,8 @@ export class RulerTool implements Tool {
   /** Tažený konec úsečky. */
   private dragging: 'a' | 'b' | null = null;
   private fields: Record<'x' | 'y' | 'w' | 'h' | 'angle' | 'length', HTMLInputElement> | null = null;
+  /** Narovnat obraz s ořezem průhledných rohů. */
+  crop = true;
 
   constructor(private readonly editor: Editor) {}
 
@@ -94,12 +97,8 @@ export class RulerTool implements Tool {
 
   /** Narovnat vrstvu podle úsečky. */
   straighten(): void {
-    const l = this.line;
-    if (!l || (l.a.x === l.b.x && l.a.y === l.b.y)) {
-      this.editor.notice('Nejdřív pravítkem natáhněte úsečku podél čáry, která má být vodorovná.');
-      return;
-    }
-    const rot = straightenAngle(l);
+    const rot = this.straightenRotation();
+    if (rot === null) return;
     if (Math.abs(rot) < 1e-9) return this.clear();
     const session = TransformSession.start(this.editor);
     if (!session) {
@@ -110,6 +109,24 @@ export class RulerTool implements Tool {
     session.apply({ ...t, angle: t.angle + rot });
     session.commit('Narovnat vrstvu');
     this.clear();
+  }
+
+  /** Narovnat celý obraz (všechny vrstvy); s `crop` se plátno ořízne, aby nezůstaly průhledné rohy. */
+  straightenImage(): void {
+    const rot = this.straightenRotation();
+    if (rot === null) return;
+    this.editor.rotateDocumentBy(rot, this.crop, this.crop ? 'Narovnat a oříznout' : 'Narovnat obraz');
+    this.clear();
+  }
+
+  /** Úhel narovnání podle úsečky, nebo null (bez úsečky – s upozorněním). */
+  private straightenRotation(): number | null {
+    const l = this.line;
+    if (!l || (l.a.x === l.b.x && l.a.y === l.b.y)) {
+      this.editor.notice('Nejdřív pravítkem natáhněte úsečku podél čáry, která má být vodorovná.');
+      return null;
+    }
+    return straightenAngle(l);
   }
 
   private changed(): void {
@@ -183,7 +200,20 @@ export class RulerTool implements Tool {
     this.updateFields();
     const unsubscribe = this.editor.on('document', () => this.updateFields());
     return {
-      element: h('div', { class: 'tool-options' }, xl, yl, wl, hl, al, ll, textButton('Narovnat vrstvu', () => this.straighten()), textButton('Vymazat', () => this.clear())),
+      element: h(
+        'div',
+        { class: 'tool-options' },
+        xl,
+        yl,
+        wl,
+        hl,
+        al,
+        ll,
+        textButton('Narovnat vrstvu', () => this.straighten(), 'Otočí aktivní vrstvu (s výběrem vybrané pixely)'),
+        textButton('Narovnat obraz', () => this.straightenImage(), 'Otočí všechny vrstvy kolem středu dokumentu'),
+        checkbox('Oříznout', this.crop, (v) => (this.crop = v)),
+        textButton('Vymazat', () => this.clear()),
+      ),
       dispose: () => {
         unsubscribe();
         this.fields = null;

@@ -1,5 +1,5 @@
 import './styles.css';
-import { Image as ImageIcon, Info, Paintbrush, Pilcrow, SlidersHorizontal } from 'lucide';
+import { Compass, Image as ImageIcon, Info, Paintbrush, Pilcrow, SlidersHorizontal } from 'lucide';
 import { registerActions } from './app/actions';
 import { loadPreferences } from './app/preferences';
 import { buildMenus } from './app/menus';
@@ -38,6 +38,7 @@ import { QuickSelectTool } from './tools/selection/QuickSelectTool';
 import { CanvasView } from './ui/CanvasView';
 import { Dock, TabbedPanel } from './ui/Dock';
 import { InfoPanel } from './ui/InfoPanel';
+import { NavigatorPanel } from './ui/NavigatorPanel';
 import { DocumentTabs, StatusBar } from './ui/DocumentTabs';
 import { HistoryPanel } from './ui/HistoryPanel';
 import { LayersPanel } from './ui/LayersPanel';
@@ -57,6 +58,7 @@ const prefs = loadPreferences();
 void loadUserPatterns();
 if (prefs.historyMemoryLimit) editor.setHistoryMemoryLimit(prefs.historyMemoryLimit);
 if (prefs.viewOptions) editor.setViewOptions(prefs.viewOptions);
+if (prefs.grid) editor.setGrid(prefs.grid);
 // Jen ve vývojovém režimu – pro ladění v konzoli prohlížeče.
 if (import.meta.env.DEV) Object.assign(window, { editor, idle });
 editor.on('notice', (message) => showToast(message));
@@ -199,10 +201,12 @@ registerActions(editor, {
 const menus = buildMenus(editor.actions);
 
 const infoPanel = new InfoPanel(editor, () => canvasView.renderer.cache.composite);
+const navigatorPanel = new NavigatorPanel(editor, () => canvasView.renderer.cache.composite);
 const historyGroup = new TabbedPanel(editor.actions, [
   { id: 'history', title: 'Historie', element: new HistoryPanel(editor).element, menu: menus.panels.history },
   { id: 'swatches', title: 'Vzorník', element: createSwatchesPanel(editor), menu: menus.panels.swatches },
   { id: 'info', title: 'Info', element: infoPanel.element, onShow: () => infoPanel.update() },
+  { id: 'navigator', title: 'Navigátor', element: navigatorPanel.element, onShow: () => navigatorPanel.update(true) },
 ]);
 const layersGroup = new TabbedPanel(editor.actions, [
   { id: 'layers', title: 'Vrstvy', element: new LayersPanel(editor, { row: menus.layerContext, mask: menus.maskContext }).element, menu: menus.panels.layers },
@@ -213,6 +217,7 @@ dock = new Dock(
   [
     [
       { icon: Info, title: 'Info', panel: 'info' },
+      { icon: Compass, title: 'Navigátor', panel: 'navigator' },
       { icon: SlidersHorizontal, title: 'Vlastnosti' },
     ],
     [{ icon: Paintbrush, title: 'Štětec' }],

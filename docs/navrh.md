@@ -484,6 +484,38 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   vodítka myší z pravítek, zrušení, posun, smazání, zpět, Ctrl + jiný nástroj, zámek, Ctrl+H / Ctrl+;, přichycení výběru
   a přesunu vrstvy, bez přichytávání, velikost obrazu, oříznutí, dialog, projekt a PSD, Smazat vodítka, panel Info.
 
+## Verze 0.26 – Mřížka, narovnání s ořezem, Navigátor (hotovo)
+
+- core/guides.ts: `GridSettings` (vzdálenost čar, dílky, barva, styl čáry / čárkovaně / tečky), `gridStep` (nejmenší
+  krok = dílek), `gridLines` (čáry v intervalu, hlavní každá n-tá, od počátku dokumentu). `SnapTargets.grid` = krok
+  mřížky – `snapValue` / `snapPoint` / `snapRectOffset` přichytávají i k nejbližšímu násobku kroku (výslovné cíle
+  – vodítka, okraje – mají při stejné vzdálenosti přednost), takže výběr, oříznutí, pravítko, Přesun i nová vodítka se
+  přichytávají k mřížce bez dalších úprav nástrojů.
+- Editor: `viewOptions.grid` / `snapGrid`, `grid` + `setGrid`, `gridVisible` (jen s pomocnými prvky); klíč mezipaměti
+  cílů přichytávání obsahuje krok mřížky. Renderer kreslí mřížku jen přes viditelnou část dokumentu (dvě `Path2D`
+  – hlavní čáry a slabší dílky), čáry hustší než 5 px obrazovky vynechá.
+- Menu Zobrazení → Zobrazit → Mřížka (`Ctrl+'`), Přichytit k → Mřížka (`Ctrl+Shift+'`; zkratky i podle fyzické klávesy
+  `Quote`). Úpravy → Předvolby: vzdálenost, dílky, styl, barva; ukládá se do předvoleb prohlížeče.
+- core/measure.ts: `straightenCropSize` – největší obdélník se stejným poměrem stran a středem uvnitř otočeného obrazu
+  (roh promítnutý na osy otočeného obdélníku), 1 px rezerva na vyhlazený okraj.
+- core/imageOps.ts: `rotateDocumentBy` – otočení všech vrstev (i masek) o libovolný úhel kolem středu dokumentu
+  (`transformLayerState`); bez ořezu plátno = ohraničující obdélník a otočí se i výběr, s ořezem se pixely mimo nové
+  plátno odstraní (`cropLayer`, vytažené z `cropDocument`) a výběr zruší. Vodítka se posunou se středem. Textové
+  a výplňové vrstvy se tím zrastrují (data jsou vázaná na plátno – jako u otočení o 90°).
+- Pravítko: *Narovnat obraz* + volba *Oříznout* (výchozí zapnuto) vedle *Narovnat vrstvu*. Obraz → Transformovat →
+  Libovolně… (úhel, směr, ořez; dialog si pamatuje poslední volby).
+- ui/NavigatorPanel.ts: záložka Navigátor (vedle Info) a ikona kompasu v doku, Okno → Navigátor. Náhled se překresluje
+  ze složeného obrazu rendereru nejvýš 4× za sekundu (časovač + snímek po rendereru), rámeček pohledu při každé změně
+  pohledu; vše jen při zobrazeném panelu. Klik mimo rámeček = vystředit, tažení bez skoku, kolečko = zoom, pole s procenty,
+  − / + a logaritmický posuvník (MIN_ZOOM..MAX_ZOOM).
+- Oprava rozvržení: plátno svislého pravítka (grid s `min-height: auto`) drželo výšku řádku – po zmenšení okna plocha
+  plátna přetékala a obdélník pohledu (i Navigátor) počítal se špatnou výškou. `.ruler` má `min-width/min-height: 0`.
+- Testy: přichytávání k mřížce (krok, přednost vodítka, obdélník), čáry mřížky, ořez po narovnání (poměr stran, rohy
+  uvnitř, 90°, 180°); e2e mřížka (`Ctrl+'`, kreslení, styl a barva z předvoleb, `Ctrl+H`), přichycení výběru k mřížce
+  a bez něj, narovnání pravítkem s ořezem / bez ořezu (rozměry, neprůhledné rohy, šikmá čára je po narovnání vodorovná,
+  zpět), Libovolně… (90° ↺, 12,5° s ořezem), Navigátor (klik, tažení, procenta, posuvník, − / +, obnova náhledu po
+  změně obrazu a přepnutí dokumentu).
+
 ## Plán dalších verzí
 
 ### Další
@@ -491,5 +523,5 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
 - Obrys (kontura) úkosu, záře a saténu; vzorek jako zdroj plechovky a štětce; styly skupin.
 - Svislý text, styly odstavce; masky skupin a ořezová maska nad skupinou.
 - Náhled zdroje uvnitř štětce razítka; retušování ve workeru; airbrush (sčítání efektu během tahu) a tlak pera.
-- Mřížka a přichytávání k ní; narovnání s ořezem; řezy (Řez, Výběr řezu); Navigátor.
+- Řezy (nástroje Řez a Výběr řezu, Zobrazit → Řezy, export řezů); narovnání přímo v nástroji Oříznutí.
 - Výkon dál: rozdělení i pro vrstvy uvnitř skupin, změna krytí bez přepočtu zmenšeniny celého obrazu, případně WebGL.

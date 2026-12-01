@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { flipGuides, hitGuide, offsetGuides, rotateGuides, scaleGuides, snapPoint, snapRectOffset, snapValue, type Guide } from '../src/core/guides';
+import {
+  DEFAULT_GRID,
+  flipGuides,
+  gridLines,
+  gridStep,
+  hitGuide,
+  offsetGuides,
+  rotateGuides,
+  scaleGuides,
+  snapPoint,
+  snapRectOffset,
+  snapValue,
+  type Guide,
+} from '../src/core/guides';
 
 const guides: Guide[] = [
   { dir: 'h', pos: 100 },
@@ -65,5 +78,28 @@ describe('přichytávání', () => {
     expect(hitGuide(guides, 32, 500, 4)).toBe(1);
     expect(hitGuide(guides, 500, 97, 4)).toBe(0);
     expect(hitGuide(guides, 500, 500, 4)).toBe(-1);
+  });
+
+  it('mřížka: nejbližší čára kroku, výslovný cíl má přednost', () => {
+    expect(snapValue(73, [], 5, 25)).toBe(75);
+    expect(snapValue(62, [], 5, 25)).toBeNull();
+    // Vodítko 71 je blíž než čára mřížky 75; při stejné vzdálenosti vyhrává vodítko.
+    expect(snapValue(72, [71], 5, 25)).toBe(71);
+    expect(snapValue(73, [71], 5, 25)).toBe(71);
+    expect(snapValue(74, [71], 5, 25)).toBe(75);
+    expect(snapPoint({ x: 48, y: 103 }, { xs: [], ys: [], grid: 25 }, 4)).toEqual({ x: 50, y: 100 });
+    // Obdélník 12..52: levý okraj 12 → 10 (krok 10), pravý 52 → 50 – stejně daleko, posun −2.
+    expect(snapRectOffset({ x: 12, y: 0, width: 40, height: 33 }, { xs: [], ys: [], grid: 10 }, 3)).toEqual({ dx: -2, dy: 0 });
+  });
+
+  it('čáry mřížky v intervalu, hlavní každá n-tá', () => {
+    expect(gridStep({ ...DEFAULT_GRID, spacing: 100, subdivisions: 4 })).toBe(25);
+    expect(gridLines(30, 110, 25, 4)).toEqual([
+      { pos: 50, major: false },
+      { pos: 75, major: false },
+      { pos: 100, major: true },
+    ]);
+    expect(gridLines(0, 0, 25, 4)).toEqual([{ pos: 0, major: true }]);
+    expect(gridLines(10, 5, 25, 4)).toEqual([]);
   });
 });

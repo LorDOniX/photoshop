@@ -42,10 +42,12 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 export interface SnapTargets {
   xs: number[];
   ys: number[];
+  /** Krok mřížky (čáry na násobcích od počátku dokumentu v obou osách); chybí = bez mřížky. */
+  grid?: number;
 }
 
-/** Nejbližší cíl do vzdálenosti `threshold`, jinak null. */
-export function snapValue(v: number, targets: readonly number[], threshold: number): number | null {
+/** Nejbližší cíl do vzdálenosti `threshold` (i čára mřížky s krokem `grid`), jinak null. */
+export function snapValue(v: number, targets: readonly number[], threshold: number, grid = 0): number | null {
   let best: number | null = null;
   let dist = threshold;
   for (const t of targets) {
@@ -55,12 +57,45 @@ export function snapValue(v: number, targets: readonly number[], threshold: numb
       best = t;
     }
   }
+  if (grid > 0) {
+    const g = Math.round(v / grid) * grid;
+    if (Math.abs(g - v) < dist || (best === null && Math.abs(g - v) <= dist)) best = round2(g);
+  }
   return best;
 }
 
 /** Přichytí bod – každou osu zvlášť. */
 export function snapPoint(p: { x: number; y: number }, t: SnapTargets, threshold: number): { x: number; y: number } {
-  return { x: snapValue(p.x, t.xs, threshold) ?? p.x, y: snapValue(p.y, t.ys, threshold) ?? p.y };
+  return { x: snapValue(p.x, t.xs, threshold, t.grid) ?? p.x, y: snapValue(p.y, t.ys, threshold, t.grid) ?? p.y };
+}
+
+// ---- mřížka ----
+
+export type GridStyle = 'lines' | 'dashed' | 'dots';
+
+export interface GridSettings {
+  /** Vzdálenost hlavních čar (px dokumentu). */
+  spacing: number;
+  /** Počet dílků mezi hlavními čarami (1 = bez dělení). */
+  subdivisions: number;
+  color: string;
+  style: GridStyle;
+}
+
+export const DEFAULT_GRID: GridSettings = { spacing: 100, subdivisions: 4, color: '#808080', style: 'lines' };
+
+/** Nejmenší krok mřížky (dílek), ke kterému se přichytává. */
+export const gridStep = (g: GridSettings): number => g.spacing / Math.max(1, Math.round(g.subdivisions));
+
+/**
+ * Polohy čar mřížky v intervalu [from, to] (px dokumentu) s krokem `step`; `major` = každá `every`-tá čára je hlavní.
+ * Hodnoty jsou násobky kroku od 0, takže mřížka sedí na počátek dokumentu.
+ */
+export function gridLines(from: number, to: number, step: number, every: number): Array<{ pos: number; major: boolean }> {
+  if (!(step > 0) || to < from) return [];
+  const out: Array<{ pos: number; major: boolean }> = [];
+  for (let i = Math.ceil(from / step - 1e-9) || 0; i * step <= to + 1e-9; i++) out.push({ pos: round2(i * step), major: i % every === 0 });
+  return out;
 }
 
 /**
@@ -73,7 +108,7 @@ export function snapRectOffset(r: Rect, t: SnapTargets, threshold: number): { dx
     let dist = threshold;
     let found = false;
     for (const e of edges) {
-      const s = snapValue(e, targets, dist);
+      const s = snapValue(e, targets, dist, t.grid);
       if (s === null) continue;
       const d = Math.abs(s - e);
       if (!found || d < dist) {

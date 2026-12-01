@@ -567,6 +567,9 @@ button {
   display: block;
   width: 100%;
   height: 100%;
+  /* Bez toho by výška plátna pravítka držela řádek mřížky a plocha by se po zmenšení okna už nezmenšila. */
+  min-width: 0;
+  min-height: 0;
 }
 .canvas-wrap {
   position: relative;
@@ -1461,4 +1464,38 @@ button {
 .info-chip {
   width: 14px;
   height: 14px;
+}
+
+/* Panel Navigátor */
+.navigator-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.navigator-box {
+  position: relative;
+  flex: 1;
+  min-height: 40px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.navigator-view {
+  position: absolute;
+  inset: 0;
+  display: block;
+  touch-action: none;
+}
+.navigator-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+}
+.navigator-zoom {
+  width: 58px;
+  text-align: right;
+}
+.navigator-slider {
+  flex: 1;
+  min-width: 0;
 }

@@ -17,7 +17,7 @@ npm run build    # typová kontrola + produkční build do dist/
 
 Rozložení vychází z [Photopea](https://www.photopea.com/): horní menu, lišta voleb aktivního nástroje, vlevo nástroje
 ve skupinách (pravé tlačítko nebo podržení rozbalí skupinu), pravítka, záložky dokumentů a vpravo dok
-se sloupcem ikon a panely Historie | Vzorník a Vrstvy | Kanály | Cesty.
+se sloupcem ikon a panely Historie | Vzorník | Info | Navigátor a Vrstvy | Kanály | Cesty.
 
 Funkce, které ještě nejsou hotové, jsou v UI **připravené**: položky menu jsou zašedlé, připravené nástroje
 mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic nedělají.
@@ -60,9 +60,10 @@ mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic ned
 | Zoom (k místu kurzoru) | sevření prstů, `Ctrl` / `Cmd` / `Alt` + kolečko nebo dva prsty, `Ctrl++` / `Ctrl+-`, `Ctrl+0` přizpůsobit, `Ctrl+1` pixel na pixel |
 | Pravítka | `Ctrl+R` |
 | Pomocné prvky / vodítka / přichytávání / zamknout vodítka | `Ctrl+H` / `Ctrl+;` / `Ctrl+Shift+;` / `Ctrl+Alt+;` |
+| Mřížka / přichytávat k mřížce | `Ctrl+'` / `Ctrl+Shift+'` |
 | Nové vodítko / posun / smazání | tažení z pravítka / tažení nástrojem Přesun (nebo s Ctrl) / vytažení mimo plátno |
 | Krok zpět / vpřed | `Ctrl+Z` / `Ctrl+Shift+Z`, `Ctrl+Y` |
-| Předvolby (paměť historie) | `Ctrl+K` |
+| Předvolby (paměť historie, mřížka) | `Ctrl+K` |
 | Nová vrstva | `Alt+Shift+N` |
 | Sloučit dolů (na skupině = sloučit skupinu) / Sloučit viditelné | `Ctrl+E` / `Ctrl+Shift+E` (Zploštit obraz v menu Vrstva) |
 | Seskupit / zrušit seskupení | `Ctrl+G` / `Ctrl+Shift+G` |
@@ -167,6 +168,9 @@ tažení obdélníku opraví všechny červené pixely v něm. *Velikost zornice
 posouvají, Alt+klik bod smaže. Velikost vzorku a zdroj (vrstva / aktuální a nižší / všechny vrstvy) jako u kapátka.
 **Pravítko (I):** tažením změří úsečku – v liště počátek X, Y, rozměry Š, V, úhel Ú a délka D; konce jde přetáhnout,
 Shift = po 45°. *Narovnat vrstvu* otočí aktivní vrstvu (s výběrem vybrané pixely), aby úsečka byla vodorovná (nebo svislá).
+*Narovnat obraz* otočí celý dokument (všechny vrstvy); se zaškrtnutým *Oříznout* (výchozí) se zároveň ořízne na největší
+obdélník se stejným poměrem stran bez průhledných rohů – jeden krok historie. Libovolný úhel jde zadat i přes
+Obraz → Transformovat → Libovolně… (po / proti směru hodinových ručiček, volitelně s ořezem; bez ořezu se plátno zvětší).
 Body vzorkovače i pravítko patří dokumentu a do historie se nezapisují.
 
 **Text:** klik nástrojem Text (T) založí textovou vrstvu a píše se přímo na plátně (víc řádků přes Enter).
@@ -243,11 +247,19 @@ název, krytí a režim spodní vrstvy (jako ve Photoshopu). *Sloučit viditeln�
 Zobrazení → Nové vodítko… (orientace a poloha v px). Nástrojem Přesun (s jiným nástrojem se stisknutým Ctrl) jde vodítko
 posunout, vytažením zpět na pravítko nebo mimo plátno se smaže. Přidání, posun i smazání jsou kroky historie. Vodítka
 se přepočítají při změně velikosti obrazu a plátna, oříznutí, otočení a převrácení a ukládají se do projektu i PSD.
-*Přichytávání* (Zobrazení → Přichytit k: vodítka, vrstvy, hranice dokumentu) přitahuje na 8 px obrazovky okraje
+*Přichytávání* (Zobrazení → Přichytit k: vodítka, mřížka, vrstvy, hranice dokumentu) přitahuje na 8 px obrazovky okraje
 obdélníkového / eliptického výběru, rámeček oříznutí, konce pravítka, nová vodítka a při posunu nástrojem Přesun okraje
-nebo střed obsahu vrstvy (i vybraných pixelů) – k vodítkům, okrajům a středu dokumentu a okrajům a středům obsahu ostatních
-vrstev. *Pomocné prvky* (`Ctrl+H`) skryjí vodítka i okraje výběru, *Zamknout vodítka* zabrání jejich posunu. Nastavení
-menu Zobrazení si prohlížeč pamatuje.
+nebo střed obsahu vrstvy (i vybraných pixelů) – k vodítkům, čarám mřížky (i dílkům), okrajům a středu dokumentu a okrajům
+a středům obsahu ostatních vrstev. *Pomocné prvky* (`Ctrl+H`) skryjí vodítka, mřížku i okraje výběru, *Zamknout vodítka*
+zabrání jejich posunu. Nastavení menu Zobrazení si prohlížeč pamatuje.
+
+**Mřížka** (Zobrazení → Zobrazit → Mřížka, `Ctrl+'`): čáry od počátku dokumentu, slabší dílky mezi nimi. Vzdálenost čar,
+počet dílků, styl (čáry, čárkovaně, tečky) a barva jsou v Úpravy → Předvolby (`Ctrl+K`). Při oddálení se příliš husté
+dílky (případně i hlavní čáry) vynechají.
+
+**Panel Navigátor** (záložka vedle Info, ikona kompasu v doku nebo Okno → Navigátor): zmenšený náhled dokumentu
+s červeným rámečkem viditelné části. Klik mimo rámeček tam přesune pohled, tažením (i rámečku) se pohled posouvá,
+kolečko nad náhledem přibližuje. Dole je zvětšení v procentech (Enter = použít), tlačítka − / + a posuvník.
 
 **Panel Info** (záložka vedle Historie a Vzorníku, ikona ⓘ v doku nebo Okno → Info): barva pod kurzorem (RGB a hex,
 ze všech viditelných vrstev), poloha kurzoru, rozměry dokumentu, velikost a poloha výběru, hodnoty vzorkovačů barev

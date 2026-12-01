@@ -4,6 +4,7 @@
  */
 
 import type { ViewOptions } from '../core/Editor';
+import type { GridSettings } from '../core/guides';
 
 const KEY = 'photoshop-ts:preferences';
 
@@ -12,6 +13,8 @@ export interface Preferences {
   historyMemoryLimit?: number;
   /** Pomocné prvky, vodítka a přichytávání (menu Zobrazení). */
   viewOptions?: Partial<ViewOptions>;
+  /** Krok a vzhled mřížky. */
+  grid?: Partial<GridSettings>;
 }
 
 export function loadPreferences(): Preferences {

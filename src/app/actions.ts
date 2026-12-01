@@ -53,6 +53,10 @@ export function registerActions(editor: Editor, app: AppContext): void {
   const transformTool = () => editor.tools.get('transform') as TransformTool | undefined;
   let refine = { smooth: 0, feather: 0, shift: 0 };
   let stroke: { width: number; position: StrokePosition; opacity: number } = { width: 3, position: 'center', opacity: 100 };
+  /** Poslední volby Obraz → Transformovat → Libovolně…. */
+  let rotateAngle = 0;
+  let rotateDir: 'cw' | 'ccw' = 'cw';
+  let rotateCrop = false;
   /** Výběr → Upravit → … (dialog s jedním číslem). */
   const modifyAction = (
     id: string,
@@ -268,11 +272,27 @@ export function registerActions(editor: Editor, app: AppContext): void {
             unit: 'MB',
           },
           { kind: 'note', key: 'n', label: 'Nad limitem se zahazují nejstarší kroky historie. Větší limit = delší historie, ale víc paměti prohlížeče.' },
+          { kind: 'number', key: 'gridSpacing', label: 'Mřížka: čára každých', value: editor.grid.spacing, min: 1, max: 10000, step: 1, unit: 'px' },
+          { kind: 'number', key: 'gridSub', label: 'Dílky', value: editor.grid.subdivisions, min: 1, max: 100, step: 1 },
+          {
+            kind: 'select',
+            key: 'gridStyle',
+            label: 'Styl',
+            value: editor.grid.style,
+            options: [
+              { value: 'lines', label: 'Čáry' },
+              { value: 'dashed', label: 'Čárkovaně' },
+              { value: 'dots', label: 'Tečky' },
+            ],
+          },
+          { kind: 'color', key: 'gridColor', label: 'Barva', value: editor.grid.color },
         ]);
         if (!v) return;
         const bytes = Math.max(50, Number(v.historyMb)) * MB;
         editor.setHistoryMemoryLimit(bytes);
-        savePreferences({ historyMemoryLimit: bytes });
+        const style = v.gridStyle === 'dashed' || v.gridStyle === 'dots' ? v.gridStyle : 'lines';
+        editor.setGrid({ spacing: Number(v.gridSpacing), subdivisions: Number(v.gridSub), style, color: String(v.gridColor) });
+        savePreferences({ historyMemoryLimit: bytes, grid: editor.grid });
       },
     },
     {
@@ -365,6 +385,32 @@ export function registerActions(editor: Editor, app: AppContext): void {
     { id: 'image.rotateCW', label: 'Otočit o 90° ↻', run: () => editor.rotateDocument(1) },
     { id: 'image.rotateCCW', label: 'Otočit o 90° ↺', run: () => editor.rotateDocument(3) },
     { id: 'image.rotate180', label: 'Otočit o 180°', run: () => editor.rotateDocument(2) },
+    {
+      id: 'image.rotateArbitrary',
+      label: 'Libovolně…',
+      run: async () => {
+        const v = await showForm('Otočit plátno', [
+          { kind: 'number', key: 'angle', label: 'Úhel', value: rotateAngle, min: -360, max: 360, step: 0.01, unit: '°' },
+          {
+            kind: 'select',
+            key: 'dir',
+            label: 'Směr',
+            value: rotateDir,
+            options: [
+              { value: 'cw', label: 'Po směru hodinových ručiček ↻' },
+              { value: 'ccw', label: 'Proti směru hodinových ručiček ↺' },
+            ],
+          },
+          { kind: 'checkbox', key: 'crop', label: 'Oříznout průhledné rohy (zachová poměr stran)', value: rotateCrop },
+        ]);
+        if (!v) return;
+        rotateAngle = Number(v.angle);
+        rotateDir = v.dir === 'ccw' ? 'ccw' : 'cw';
+        rotateCrop = !!v.crop;
+        const rad = ((rotateDir === 'ccw' ? -rotateAngle : rotateAngle) * Math.PI) / 180;
+        editor.rotateDocumentBy(rad, rotateCrop, rotateCrop ? 'Otočit a oříznout' : 'Otočit plátno');
+      },
+    },
     { id: 'image.flipH', label: 'Převrátit vodorovně', run: () => editor.flipDocument('h') },
     { id: 'image.flipV', label: 'Převrátit svisle', run: () => editor.flipDocument('v') },
     {
@@ -781,6 +827,7 @@ export function registerActions(editor: Editor, app: AppContext): void {
     ['swatches', 'Vzorník'],
   ];
   editor.actions.register({ id: 'window.info', label: 'Info', run: () => app.showPanel('info') });
+  editor.actions.register({ id: 'window.navigator', label: 'Navigátor', run: () => app.showPanel('navigator') });
   for (const [id, label] of panels) editor.actions.register({ id: `window.${id}`, label, run: () => app.showPanel(id) });
 }
 
@@ -801,9 +848,11 @@ function viewToggles(editor: Editor): Action[] {
   return [
     toggle('view.extras', 'Pomocné prvky', 'extras', ['Ctrl+H']),
     toggle('view.guides', 'Vodítka', 'guides', ['Ctrl+;']),
+    toggle('view.grid', 'Mřížka', 'grid', ["Ctrl+'"]),
     toggle('view.selectionEdges', 'Okraje výběru', 'selectionEdges'),
     toggle('view.snap', 'Přichytávání', 'snap', ['Ctrl+Shift+;']),
     toggle('view.snapGuides', 'Vodítka', 'snapGuides', undefined, snapOn),
+    toggle('view.snapGrid', 'Mřížka', 'snapGrid', ["Ctrl+Shift+'"], snapOn),
     toggle('view.snapLayers', 'Vrstvy', 'snapLayers', undefined, snapOn),
     toggle('view.snapDocument', 'Hranice dokumentu', 'snapDocument', undefined, snapOn),
     toggle('view.lockGuides', 'Zamknout vodítka', 'lockGuides', ['Ctrl+Alt+;']),

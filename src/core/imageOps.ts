@@ -1,6 +1,8 @@
 import { createCanvas, get2d } from './canvas';
 import { flipGuides, offsetGuides, rotateGuides, scaleGuides } from './guides';
 import type { DocState, ImageDocument, LayerState } from './ImageDocument';
+import { straightenCropSize } from './measure';
+import { transformLayerState } from './transform/render';
 import { maskToCanvas, rasterizeMask } from './selection/raster';
 import type { SelectionMask } from './selection/SelectionMask';
 import type { Bounds } from './selection/SelectionMask';
@@ -184,20 +186,71 @@ export function cropDocument(doc: ImageDocument, rect: Bounds, deletePixels: boo
     height,
     selection: null,
     guides: offsetGuides(doc.guides, -rect.x, -rect.y),
-    layers: mapLayers(doc, (s) => {
-      const x = s.x - rect.x;
-      const y = s.y - rect.y;
-      if (!deletePixels) return { ...s, x, y };
-      const x0 = Math.max(0, x);
-      const y0 = Math.max(0, y);
-      const x1 = Math.min(width, x + s.canvas.width);
-      const y1 = Math.min(height, y + s.canvas.height);
-      if (x1 <= x0 || y1 <= y0) return { canvas: createCanvas(1, 1), mask: s.mask && createCanvas(1, 1), x: 0, y: 0 };
-      const cut = (c: HTMLCanvasElement) => redraw(x1 - x0, y1 - y0, (ctx) => ctx.drawImage(c, x - x0, y - y0));
-      return { canvas: cut(s.canvas), mask: s.mask && cut(s.mask), x: x0, y: y0 };
-    }),
+    layers: mapLayers(doc, (s) => cropLayer(s, rect, deletePixels)),
   };
 }
+
+/** Vrstva po oříznutí dokumentu na `rect` (souřadnice vůči novému počátku). */
+function cropLayer(s: LayerState, rect: Bounds, deletePixels: boolean): LayerState {
+  const { width, height } = rect;
+  const x = s.x - rect.x;
+  const y = s.y - rect.y;
+  if (!deletePixels) return { ...s, x, y };
+  const x0 = Math.max(0, x);
+  const y0 = Math.max(0, y);
+  const x1 = Math.min(width, x + s.canvas.width);
+  const y1 = Math.min(height, y + s.canvas.height);
+  if (x1 <= x0 || y1 <= y0) return { canvas: createCanvas(1, 1), mask: s.mask && createCanvas(1, 1), x: 0, y: 0 };
+  const cut = (c: HTMLCanvasElement) => redraw(x1 - x0, y1 - y0, (ctx) => ctx.drawImage(c, x - x0, y - y0));
+  return { canvas: cut(s.canvas), mask: s.mask && cut(s.mask), x: x0, y: y0 };
+}
+
+/**
+ * Otočení celého dokumentu o libovolný úhel (radiány, po směru hodinových ručiček) kolem středu. Bez ořezu se
+ * plátno zvětší na ohraničující obdélník (rohy zůstanou průhledné), s ořezem (`crop`) se zmenší na největší
+ * obdélník se stejným poměrem stran bez průhledných rohů a pixely mimo něj se odstraní (narovnání fotky).
+ */
+export function rotateDocumentBy(doc: ImageDocument, angle: number, crop: boolean): DocState {
+  const W = doc.width;
+  const H = doc.height;
+  const c = Math.abs(Math.cos(angle));
+  const s = Math.abs(Math.sin(angle));
+  const { width, height } = crop
+    ? straightenCropSize(W, H, angle)
+    : { width: Math.max(1, Math.ceil(W * c + H * s - 1e-6)), height: Math.max(1, Math.ceil(W * s + H * c - 1e-6)) };
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  // Střed dokumentu zůstane středem nového plátna.
+  const map = (x: number, y: number) => {
+    const dx = x - W / 2;
+    const dy = y - H / 2;
+    return { x: width / 2 + dx * cos - dy * sin, y: height / 2 + dx * sin + dy * cos };
+  };
+  const all = { x: 0, y: 0, width, height };
+  const dx = round2((width - W) / 2);
+  const dy = round2((height - H) / 2);
+  return {
+    width,
+    height,
+    guides: offsetGuides(doc.guides, dx, dy),
+    layers: mapLayers(doc, (st) => {
+      const w = st.canvas.width;
+      const h = st.canvas.height;
+      const p = map(st.x + w / 2, st.y + h / 2);
+      const rotated = transformLayerState(st, { cx: p.x, cy: p.y, w, h, angle, flipX: false, flipY: false });
+      return crop ? cropLayer(rotated, all, true) : rotated;
+    }),
+    selection: crop
+      ? null
+      : mapSelection(doc.selection, width, height, (ctx, src) => {
+          ctx.translate(width / 2, height / 2);
+          ctx.rotate(angle);
+          ctx.drawImage(src, -W / 2, -H / 2);
+        }),
+  };
+}
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /**
  * Ořezat: obdélník obsahu bez průhledných okrajů (`transparent`) nebo bez okrajů barvy

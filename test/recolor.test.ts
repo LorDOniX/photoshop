@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recolor, redEyeMask, redness, removeRedEye } from '../src/core/paint/recolor';
 import { keepConnected, toleranceWeight } from '../src/core/paint/tolerance';
-import { measure, straightenAngle } from '../src/core/measure';
+import { measure, straightenAngle, straightenCropSize } from '../src/core/measure';
 
 const lum = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
 const sat = (c: number[]) => Math.max(...c) - Math.min(...c);
@@ -116,5 +116,31 @@ describe('pravítko', () => {
     expect(straightenAngle({ a: { x: 0, y: 0 }, b: { x: Math.cos(v) * 100, y: Math.sin(v) * 100 } })).toBeCloseTo((2 * Math.PI) / 180);
     // Úsečka zprava doleva se srovná stejně.
     expect(straightenAngle({ a: { x: 100, y: 10 }, b: { x: 0, y: 0 } })).toBeCloseTo(-Math.atan2(10, 100));
+  });
+
+  it('ořez po narovnání: stejný poměr, bez průhledných rohů', () => {
+    const W = 1000;
+    const H = 500;
+    for (const deg of [3, -7, 30, 90, 135]) {
+      const a = (deg * Math.PI) / 180;
+      const { width, height } = straightenCropSize(W, H, a);
+      expect(Math.abs(width / height - 2)).toBeLessThan(0.02);
+      // Rohy ořezu (se středem v počátku) leží uvnitř otočeného obdélníku W × H.
+      for (const [sx, sy] of [
+        [1, 1],
+        [1, -1],
+      ]) {
+        const x = (sx * width) / 2;
+        const y = (sy * height) / 2;
+        const u = Math.abs(x * Math.cos(a) + y * Math.sin(a));
+        const v = Math.abs(-x * Math.sin(a) + y * Math.cos(a));
+        expect(u).toBeLessThanOrEqual(W / 2);
+        expect(v).toBeLessThanOrEqual(H / 2);
+      }
+    }
+    // 2° u obrazu 2 : 1 ubere asi 6,5 % (omezuje výška), 90° = obraz na výšku se vejde jen zmenšený na polovinu.
+    expect(straightenCropSize(W, H, (2 * Math.PI) / 180)).toEqual({ width: 933, height: 465 });
+    expect(straightenCropSize(W, H, Math.PI / 2)).toEqual({ width: 498, height: 248 });
+    expect(straightenCropSize(W, H, Math.PI)).toEqual({ width: W, height: H });
   });
 });

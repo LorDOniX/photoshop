@@ -211,7 +211,7 @@ export class CanvasView {
     // K jiným vodítkům se vodítko nepřichytává (zdvojilo by se).
     const guides = new Set(this.editor.doc.guides.filter((g) => g.dir === dir).map((g) => g.pos));
     const targets = (dir === 'h' ? t.ys : t.xs).filter((p) => !guides.has(p));
-    return snapValue(v, targets, SNAP_DISTANCE / this.editor.viewport.zoom) ?? Math.round(v);
+    return snapValue(v, targets, SNAP_DISTANCE / this.editor.viewport.zoom, t.grid) ?? Math.round(v);
   }
 
   /** Kurzor je nad plátnem (ne nad pravítkem ani mimo pohled). */

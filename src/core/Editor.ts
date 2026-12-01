@@ -11,13 +11,13 @@ import {
 } from './commands/layerCommands';
 import { SetSelectionCommand } from './commands/selectionCommands';
 import { DocStateCommand, GuidesCommand, LayerStateCommand } from './commands/stateCommands';
-import { snapPoint, snapRectOffset, type Guide, type SnapTargets } from './guides';
+import { DEFAULT_GRID, gridStep, snapPoint, snapRectOffset, type GridSettings, type Guide, type SnapTargets } from './guides';
 import { clipRect, cloneCanvas, createCanvas, get2d, unionRect, type Rect } from './canvas';
 import { Emitter } from './Emitter';
 import { History, type Command } from './History';
 import { captureLayer, createBlankDocument, type DocChange, type DocState, type ImageDocument, type LayerState } from './ImageDocument';
 import { anchoredPosition, positionForClick, refitMask, renderText, type TextData } from './text';
-import { cropDocument, flipDocument, resizeCanvas, resizeImage, revealAllBounds, rotateDocument, trimBounds } from './imageOps';
+import { cropDocument, flipDocument, resizeCanvas, resizeImage, revealAllBounds, rotateDocument, rotateDocumentBy, trimBounds } from './imageOps';
 import type { Transform } from './transform/geometry';
 import { TransformSession } from './transform/session';
 import { Layer, type LayerProps, type LockKind } from './Layer';
@@ -116,14 +116,17 @@ const RESTORED: Command = { label: 'Obnoveno', do: () => {}, undo: () => {} };
 /** Centrální stav aplikace – otevřené dokumenty, historie, pohled, nástroje a akce. */
 /** Pomocné prvky a přichytávání (menu Zobrazení). */
 export interface ViewOptions {
-  /** Pomocné prvky (Ctrl+H) – vypnutí skryje vodítka i okraje výběru. */
+  /** Pomocné prvky (Ctrl+H) – vypnutí skryje vodítka, mřížku i okraje výběru. */
   extras: boolean;
   guides: boolean;
+  /** Mřížka (Ctrl+'). */
+  grid: boolean;
   selectionEdges: boolean;
   lockGuides: boolean;
   /** Přichytávání (Ctrl+Shift+;) a k čemu. */
   snap: boolean;
   snapGuides: boolean;
+  snapGrid: boolean;
   snapDocument: boolean;
   snapLayers: boolean;
 }
@@ -321,7 +324,20 @@ export class Editor extends Emitter<EditorEvents> {
 
   // ---- vodítka a přichytávání ----
 
-  viewOptions: ViewOptions = { extras: true, guides: true, selectionEdges: true, lockGuides: false, snap: true, snapGuides: true, snapDocument: true, snapLayers: true };
+  viewOptions: ViewOptions = {
+    extras: true,
+    guides: true,
+    grid: false,
+    selectionEdges: true,
+    lockGuides: false,
+    snap: true,
+    snapGuides: true,
+    snapGrid: true,
+    snapDocument: true,
+    snapLayers: true,
+  };
+  /** Vzhled a krok mřížky (Úpravy → Předvolby). */
+  grid: GridSettings = { ...DEFAULT_GRID };
   /** Právě tažené vodítko (z pravítka nebo posouvané) – kreslí se místo `doc.guides[index]`. */
   guideDrag: { guide: Guide; index: number | null } | null = null;
   private snapCache: { doc: ImageDocument; version: number; key: string; guides: readonly Guide[]; targets: SnapTargets } | null = null;
@@ -331,9 +347,20 @@ export class Editor extends Emitter<EditorEvents> {
     this.notifyView();
   }
 
+  setGrid(patch: Partial<GridSettings>): void {
+    const g = { ...this.grid, ...patch };
+    this.grid = { ...g, spacing: Math.max(1, g.spacing), subdivisions: Math.max(1, Math.round(g.subdivisions)) };
+    this.notifyView();
+  }
+
   /** Vodítka jsou vidět (a jde k nim přichytávat). */
   get guidesVisible(): boolean {
     return this.viewOptions.extras && this.viewOptions.guides;
+  }
+
+  /** Mřížka je vidět (a jde k ní přichytávat). */
+  get gridVisible(): boolean {
+    return this.viewOptions.extras && this.viewOptions.grid;
   }
 
   /** Nová vodítka jako krok historie. */
@@ -352,14 +379,15 @@ export class Editor extends Emitter<EditorEvents> {
   }
 
   /**
-   * Cíle přichytávání: vodítka, hranice a střed dokumentu, okraje a středy obsahu viditelných vrstev
+   * Cíle přichytávání: vodítka, mřížka, hranice a střed dokumentu, okraje a středy obsahu viditelných vrstev
    * (kromě `exclude` – posouvané vrstvy). Prázdné, když je přichytávání vypnuté.
    */
   snapTargets(exclude: readonly string[] = []): SnapTargets {
     const o = this.viewOptions;
     if (!o.snap) return { xs: [], ys: [] };
     const doc = this.doc;
-    const key = `${o.snapGuides && this.guidesVisible}|${o.snapDocument}|${o.snapLayers}|${exclude.join(',')}`;
+    const grid = o.snapGrid && this.gridVisible ? gridStep(this.grid) : undefined;
+    const key = `${o.snapGuides && this.guidesVisible}|${grid}|${o.snapDocument}|${o.snapLayers}|${exclude.join(',')}`;
     const c = this.snapCache;
     // Verze dokumentu se mění s pixely a velikostí; vodítka mají vlastní referenci.
     if (c && c.doc === doc && c.version === doc.version && c.key === key && c.guides === doc.guides) return c.targets;
@@ -379,7 +407,7 @@ export class Editor extends Emitter<EditorEvents> {
         ys.push(b.y + l.y, b.y + l.y + b.height / 2, b.y + l.y + b.height);
       }
     }
-    const targets = { xs, ys };
+    const targets = { xs, ys, grid };
     this.snapCache = { doc, version: doc.version, key, guides: doc.guides, targets };
     return targets;
   }
@@ -1036,6 +1064,12 @@ export class Editor extends Emitter<EditorEvents> {
 
   flipDocument(axis: 'h' | 'v'): void {
     this.applyDocState(flipDocument(this.doc, axis), axis === 'h' ? 'Převrátit plátno vodorovně' : 'Převrátit plátno svisle');
+  }
+
+  /** Otočení celého obrazu o libovolný úhel (radiány, po směru hodinových ručiček); `crop` = narovnání s ořezem. */
+  rotateDocumentBy(angle: number, crop: boolean, label = crop ? 'Narovnat obraz' : 'Otočit plátno'): void {
+    if (Math.abs(angle) < 1e-9) return;
+    this.applyDocState(rotateDocumentBy(this.doc, angle, crop), label);
   }
 
   cropDocument(rect: Rect, deletePixels: boolean): void {
