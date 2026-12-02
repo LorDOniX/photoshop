@@ -1,4 +1,5 @@
 import type { Rect } from './canvas';
+import type { AlphaChannel } from './channels';
 import { Emitter } from './Emitter';
 import type { Guide } from './guides';
 import { Layer, type LayerProps } from './Layer';
@@ -16,7 +17,11 @@ export type DocChange =
   | { kind: 'guides' }
   /** Řezy (nemění pixely). */
   | { kind: 'slices' }
-  | { kind: 'size' };
+  | { kind: 'size' }
+  /** Seznam alfa kanálů nebo jejich vlastnosti (název, viditelnost, barva překryvu). */
+  | { kind: 'channels' }
+  /** Pixely alfa kanálu (`rect` v souřadnicích dokumentu). */
+  | { kind: 'channelPixels'; id: string; rect?: Rect };
 
 /**
  * Dokument = rozměry plátna + seznam vrstev (index 0 = nejspodnější) + výběr.
@@ -33,6 +38,8 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
   guides: readonly Guide[] = [];
   /** Uživatelské řezy (automatické se dopočítají – core/slices.ts). */
   slices: readonly Slice[] = [];
+  /** Alfa kanály (shora dolů jako v panelu Kanály), na konci případně rychlá maska. Viz core/channels.ts. */
+  channels: AlphaChannel[] = [];
   /** Zvyšuje se při každé změně – slouží k invalidaci cache (vzorkování pixelů apod.). */
   version = 0;
 
@@ -80,6 +87,56 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
 
   getLayer(id: string): Layer | null {
     return this.layers.find((l) => l.id === id) ?? null;
+  }
+
+  getChannel(id: string): AlphaChannel | null {
+    return this.channels.find((c) => c.id === id) ?? null;
+  }
+
+  /** Vrstva, nebo alfa kanál (zástupná vrstva) – cíl kreslení a příkazů s pixely. */
+  getTarget(id: string): Layer | null {
+    return this.getLayer(id) ?? this.getChannel(id);
+  }
+
+  /** Rychlá maska, pokud je zapnutá. */
+  get quickMask(): AlphaChannel | null {
+    return this.channels.find((c) => c.quick) ?? null;
+  }
+
+  private requireTarget(id: string): Layer {
+    const t = this.getTarget(id);
+    if (!t) throw new Error(`Vrstva ${id} neexistuje`);
+    return t;
+  }
+
+  /** Změna vrstvy, nebo kanálu (ten má vlastní druh změny – nepřeskládává vrstvy). */
+  private targetChanged(id: string): void {
+    this.changed(this.getChannel(id) ? { kind: 'channels' } : { kind: 'props', layerId: id });
+  }
+
+  insertChannel(channel: AlphaChannel, index = this.channels.length): void {
+    const i = Math.max(0, Math.min(index, this.channels.length));
+    this.channels.splice(i, 0, channel);
+    this.changed({ kind: 'channels' });
+  }
+
+  removeChannel(id: string): { channel: AlphaChannel; index: number } | null {
+    const index = this.channels.findIndex((c) => c.id === id);
+    if (index < 0) return null;
+    const [channel] = this.channels.splice(index, 1);
+    this.changed({ kind: 'channels' });
+    return { channel, index };
+  }
+
+  /** Nahradí celý seznam kanálů (snímek historie, otevření). */
+  setChannels(channels: AlphaChannel[]): void {
+    this.channels = [...channels];
+    this.changed({ kind: 'channels' });
+  }
+
+  /** Oznámí změnu vlastností kanálu, která nejde přes updateLayer (barva překryvu…). */
+  notifyChannels(): void {
+    this.changed({ kind: 'channels' });
   }
 
   indexOf(id: string): number {
@@ -153,14 +210,14 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
   }
 
   updateLayer(id: string, props: Partial<LayerProps>): void {
-    this.layers[this.requireIndex(id)].setProps(props);
-    this.changed({ kind: 'props', layerId: id });
+    this.requireTarget(id).setProps(props);
+    this.targetChanged(id);
   }
 
   /** Nastaví / odebere masku vrstvy (null = bez masky). */
   setLayerMask(id: string, mask: HTMLCanvasElement | null): void {
-    this.layers[this.requireIndex(id)].mask = mask;
-    this.changed({ kind: 'props', layerId: id });
+    this.requireTarget(id).mask = mask;
+    this.targetChanged(id);
   }
 
   /** Oznámí změnu struktury bez změny seznamu (sbalení skupiny v panelu). */
@@ -170,19 +227,19 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
 
   /** Oznámí změnu pixelů vrstvy (překreslení, náhledy). */
   notifyPixels(layerId: string, rect?: Rect): void {
-    const layer = this.getLayer(layerId);
+    const layer = this.getTarget(layerId);
     if (layer) layer.pixelVersion++;
-    this.changed({ kind: 'pixels', layerId, rect });
+    this.changed(layer && this.getChannel(layerId) ? { kind: 'channelPixels', id: layerId, rect } : { kind: 'pixels', layerId, rect });
   }
 
   /** Nahradí plátno, masku a pozici vrstvy (transformace, přesun pixelů, změna velikosti). */
   setLayerState(id: string, state: LayerState): void {
-    const layer = this.layers[this.requireIndex(id)];
+    const layer = this.requireTarget(id);
     layer.setCanvas(state.canvas);
     layer.mask = state.mask;
     layer.x = state.x;
     layer.y = state.y;
-    this.changed({ kind: 'props', layerId: id });
+    this.targetChanged(id);
   }
 
   /** Stav celého dokumentu (rozměry, plátna vrstev, výběr) – reference, ne kopie. */
@@ -191,7 +248,8 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
       width: this.width,
       height: this.height,
       selection: this.selection,
-      layers: new Map(this.layers.map((l) => [l.id, captureLayer(l)])),
+      // I alfa kanály (zástupné vrstvy) – operace s celým dokumentem je přepočítají jako masky skupin.
+      layers: new Map([...this.layers, ...this.channels].map((l) => [l.id, captureLayer(l)])),
       guides: this.guides,
       slices: this.slices,
     };
@@ -199,7 +257,7 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
 
   applyState(state: DocState): void {
     if (state.width !== this.width || state.height !== this.height) this.resize(state.width, state.height);
-    for (const [id, ls] of state.layers) if (this.getLayer(id)) this.setLayerState(id, ls);
+    for (const [id, ls] of state.layers) if (this.getTarget(id)) this.setLayerState(id, ls);
     this.setSelection(state.selection);
     if (state.guides) this.setGuides(state.guides);
     if (state.slices) this.setSlices(state.slices);

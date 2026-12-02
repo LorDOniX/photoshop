@@ -1,3 +1,4 @@
+import { maskLabelSuffix } from '../core/channels';
 import { Droplet, Gauge, Moon, PenLine, Pointer, SprayCan, Sun, Triangle } from 'lucide';
 import { clipRect, cloneCanvas, createCanvas, get2d, unionRect, type Rect } from '../core/canvas';
 import { parseHex } from '../core/color';
@@ -187,7 +188,7 @@ export class RetouchTool implements Tool {
     const { x, y, width, height } = s.bounds;
     const before = get2d(s.snapshot).getImageData(x, y, width, height);
     const after = s.ctx.getImageData(x, y, width, height);
-    const label = `${this.name}${s.target === 'mask' ? ' (maska)' : ''}`;
+    const label = `${this.name}${s.target === 'mask' ? maskLabelSuffix(s.layer) : ''}`;
     this.editor.history.push(new PaintCommand(this.editor.doc, s.layer.id, x, y, before, after, label, s.target));
   }
 

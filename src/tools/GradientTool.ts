@@ -1,3 +1,4 @@
+import { maskLabelSuffix } from '../core/channels';
 import { Blend } from 'lucide';
 import { blendDraw } from '../render/blendDraw';
 import { clipRect, createCanvas, get2d } from '../core/canvas';
@@ -139,7 +140,7 @@ export class GradientTool implements Tool {
     const cmd = editor.paintLayer(
       layer,
       r,
-      isMask ? 'Přechod (maska)' : 'Přechod',
+      isMask ? `Přechod${maskLabelSuffix(layer)}` : 'Přechod',
       (ctx) => {
         if (isMask) return blendIntoMask(ctx, piece, r.x, r.y, o.opacity);
         ctx.globalAlpha = o.opacity;

@@ -30,11 +30,14 @@ export interface SessionTarget {
 
 /** Cíl úpravy: aktivní vrstva (u vrstvy úprav / v režimu masky její maska), oblast výběru, váhy výběru. */
 export function sessionTarget(editor: Editor, allowAdjustmentMask: boolean): SessionTarget | null {
-  const layer = editor.doc.activeLayer;
+  // Alfa kanál / rychlá maska = maska zástupné vrstvy.
+  const channel = editor.targetChannel;
+  const layer = channel ?? editor.doc.activeLayer;
   if (!layer) return null;
+  const maskMode = !!channel || editor.maskTarget;
   // Skupina nemá pixely – jde upravit jen její maska.
-  if (layer.isGroup && !(editor.maskTarget && layer.mask)) return null;
-  const kind: PaintTargetKind = (editor.maskTarget && layer.mask) || (allowAdjustmentMask && layer.adjustment) ? 'mask' : 'pixels';
+  if (layer.isGroup && !(maskMode && layer.mask)) return null;
+  const kind: PaintTargetKind = (maskMode && layer.mask) || (allowAdjustmentMask && layer.adjustment) ? 'mask' : 'pixels';
   if (kind === 'pixels' && (layer.adjustment || editor.isLocked(layer, 'lockPixels'))) return null;
   if (kind === 'mask' && !layer.mask) return null;
   const canvas = kind === 'mask' ? layer.mask! : layer.canvas;

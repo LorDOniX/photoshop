@@ -1,4 +1,5 @@
 import { cloneCanvas } from './canvas';
+import { AlphaChannel } from './channels';
 import { getFillData, setFillData } from './fillLayer';
 import { canvasBytes, type Command } from './History';
 import { ImageDocument } from './ImageDocument';
@@ -22,6 +23,8 @@ export interface DocContent {
   selection: SelectionMask | null;
   guides: readonly Guide[];
   slices: readonly Slice[];
+  /** Alfa kanály (i rychlá maska). */
+  channels: AlphaChannel[];
 }
 
 export interface Snapshot {
@@ -44,6 +47,14 @@ export function cloneLayer(l: Layer): Layer {
   return c;
 }
 
+/** Kopie alfa kanálu se stejným id (`fresh` = nové id). */
+export function cloneChannel(ch: AlphaChannel, fresh = false): AlphaChannel {
+  const c = new AlphaChannel(1, 1, { id: fresh ? undefined : ch.id, name: ch.name, quick: ch.quick, visible: ch.visible, ...ch.options }, cloneCanvas(ch.data));
+  c.x = ch.x;
+  c.y = ch.y;
+  return c;
+}
+
 /** Aktuální obsah dokumentu – reference na živé vrstvy (pro krok zpět). */
 export function liveContent(doc: ImageDocument): DocContent {
   return {
@@ -54,17 +65,18 @@ export function liveContent(doc: ImageDocument): DocContent {
     selection: doc.selection,
     guides: doc.guides,
     slices: doc.slices,
+    channels: [...doc.channels],
   };
 }
 
 /** Hluboká kopie obsahu (snímek nesmí sdílet plátna, která se dál kreslí). */
 export function copyContent(c: DocContent): DocContent {
-  return { ...c, layers: c.layers.map(cloneLayer) };
+  return { ...c, layers: c.layers.map(cloneLayer), channels: c.channels.map((ch) => cloneChannel(ch)) };
 }
 
 /** Paměť pixelů obsahu (vrstvy a masky). */
 export function contentBytes(c: DocContent): number {
-  return c.layers.reduce((sum, l) => sum + (l.isGroup ? 0 : canvasBytes(l.canvas)) + canvasBytes(l.mask), 0);
+  return [...c.layers, ...c.channels].reduce((sum, l) => sum + (l.isGroup ? 0 : canvasBytes(l.canvas)) + canvasBytes(l.mask), 0);
 }
 
 export function applyContent(doc: ImageDocument, c: DocContent): void {
@@ -73,6 +85,7 @@ export function applyContent(doc: ImageDocument, c: DocContent): void {
   doc.setSelection(c.selection);
   doc.setGuides(c.guides);
   doc.setSlices(c.slices);
+  doc.setChannels(c.channels);
 }
 
 /** Obnovení snímku jako krok historie. */
@@ -133,5 +146,7 @@ export function duplicateDocument(doc: ImageDocument, mergedOnly: boolean, flatt
   out.setSelection(doc.selection);
   out.setGuides(doc.guides);
   out.setSlices(doc.slices);
+  // Alfa kanály se kopírují vždy (jako Photoshop), rychlá maska ne.
+  out.setChannels(doc.channels.filter((c) => !c.quick).map((c) => cloneChannel(c, true)));
   return out;
 }

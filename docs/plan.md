@@ -5,7 +5,7 @@ vezme se první nehotová fáze (pořadí jde na požádání změnit), po dokon
 podrobný popis implementace se jako dosud zapíše do [navrh.md](./navrh.md) a nové zjištění (chybějící věc,
 omezení) se doplní do příslušné kategorie i fáze.
 
-Hotové fáze 0.1–0.37 popisuje [navrh.md](./navrh.md). Původní zadání ([prace.md](./prace.md)) je splněné;
+Hotové fáze 0.1–0.38 popisuje [navrh.md](./navrh.md). Původní zadání ([prace.md](./prace.md)) je splněné;
 zbytek je rozšíření směrem k Photoshopu / Photopea.
 
 Zdroj soupisu (stav po verzi 0.35):
@@ -25,7 +25,7 @@ Velikost: **S** do ~500 řádků, **M** ~500–1500, **L** nad 1500 (podle zkuš
 |---|---|---|---|
 | ✅ 0.36 | Drobnosti a připravené ovládání (guma, přesun, vzorník, snímky historie, štítky vrstev…) | M | – |
 | ✅ 0.37 | Chybějící režimy prolnutí, Možnosti prolnutí | M–L | – |
-| 0.38 | Kanály, alfa kanály, uložení / načtení výběru, rychlá maska | L | – |
+| ✅ 0.38 | Kanály, alfa kanály, uložení / načtení výběru, rychlá maska | L | – |
 | 0.39 | Transformace: zkosit, zkreslit, perspektiva; perspektivní oříznutí | M | – |
 | 0.40 | Deformace (warp) | M | 0.39 |
 | 0.41 | Cesty a pero, panel Cesty | L | – |
@@ -89,11 +89,14 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 - *Možnosti prolnutí…* (kontextové menu vrstvy, nabídka panelu Vrstvy): *Prolnout, pokud* (tato vrstva /
   podkladová vrstva, rozdělené jezdce), kanály R / G / B, vykrojení. PSD: blend-if a kanály.
 
-### C. Kanály, výběr a maska → 0.38, 0.53
-- Panel Kanály (teď atrapa): RGB / R / G / B s náhledy, zobrazení jednoho kanálu, viditelnost; *Nový / Duplikovat /
-  Smazat kanál*; alfa kanály (kreslení do kanálu, Ctrl+klik = výběr), projekt a PSD.
-- Výběr → *Uložit výběr* / *Načíst výběr* (do / z alfa kanálu, s operací nahradit / přidat / odečíst / průnik).
-- *Režim rychlé masky* (Q, ikona pod barvami v nástrojích): výběr jako barevný překryv, úprava štětcem, gumou, filtry.
+### C. Kanály, výběr a maska → ✅ 0.38, 0.53
+*Panel Kanály, alfa kanály, Uložit / Načíst výběr a rychlá maska hotovo ve verzi 0.38.* Zbývá (zjištěno při 0.38):
+- Kreslení a filtry jen do vybraných barevných kanálů (teď je zobrazení jednoho kanálu jen pohled).
+- *Rozdělit kanály* / *Sloučit kanály*, *Míchání kanálů* přes panel, kanály přímých barev (spot) – z PSD se otevřou
+  jako alfa kanály.
+- Volba *Barva označuje: vybrané oblasti* u běžných alfa kanálů (teď jen u rychlé masky; z PSD se převezme, v UI
+  nejde změnit); Ctrl+klik na náhled masky vrstvy v panelu Kanály (maska aktivní vrstvy jako dočasný řádek).
+- Alfa kanály v 16bitových PSD a PSB.
 - Výběr → *Rozsah barev…* (vzorkované barvy, neostrost, přidat / odečíst vzorek, stíny / střední tóny / světla, náhled).
 - Výběr → *Předmět* a nástroj *Výběr objektu* (W): automatické vybrání hlavního objektu. Bez modelu jen heuristika
   (GrabCut / hrany); kvalitní varianta potřebuje segmentační model ve workeru (ONNX / WebGPU) – rozhodnout v 0.53.
@@ -219,11 +222,11 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 - [x] Dialog Možnosti prolnutí: Prolnout, pokud (šedá / R / G / B, tato / podkladová vrstva, rozdělené jezdce s Alt),
       kanály, vykrojení; kontextové menu a nabídka panelu; projekt a PSD.
 
-### 0.38 – Kanály, uložení výběru, rychlá maska (L)
-- [ ] Panel Kanály: RGB / R / G / B, zobrazení jednoho kanálu (šedě), viditelnost kanálů.
-- [ ] Alfa kanály: nový / duplikovat / smazat, kreslení do kanálu, Ctrl+klik = výběr, projekt a PSD.
-- [ ] Uložit / Načíst výběr (dialog s cílovým kanálem a operací).
-- [ ] Rychlá maska (Q, ikona v nástrojích): překryv, úpravy nástroji a filtry, převod zpět na výběr, volby barvy a krytí.
+### ✅ 0.38 – Kanály, uložení výběru, rychlá maska (L)
+- [x] Panel Kanály: RGB / R / G / B, zobrazení jednoho kanálu (šedě), viditelnost kanálů.
+- [x] Alfa kanály: nový / duplikovat / smazat, kreslení do kanálu, Ctrl+klik = výběr, projekt a PSD.
+- [x] Uložit / Načíst výběr (dialog s cílovým kanálem a operací).
+- [x] Rychlá maska (Q, ikona v nástrojích): překryv, úpravy nástroji a filtry, převod zpět na výběr, volby barvy a krytí.
 
 ### 0.39 – Zkosit, zkreslit, perspektiva; perspektivní oříznutí (M)
 - [ ] Projektivní transformace pixelů (homografie, převzorkování), náhled během tažení.
@@ -307,6 +310,8 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 - [ ] Výběr → Rozsah barev (vzorkování, neostrost, rozsahy tónů, náhled výběru).
 - [ ] Výběr → Předmět a nástroj Výběr objektu (obdélník / laso kolem objektu → přesný výběr) – nejdřív rozhodnout
       heuristika vs. model.
+- [ ] Kanály – dokončení (zjištěno v 0.38): kreslení / filtry jen do vybraných barevných kanálů, Rozdělit / Sloučit
+      kanály, *Barva označuje: vybrané oblasti* i u alfa kanálů, kanály přímých barev; alfa kanály v 16bitových PSD a PSB.
 
 ### 0.54 – Řezy podle vrstev, kreslicí plátna (L)
 - [ ] Řez podle vrstvy (posouvá se s obsahem), zamknutí řezů.

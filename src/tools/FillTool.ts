@@ -1,3 +1,4 @@
+import { maskLabelSuffix } from '../core/channels';
 import { PaintBucket } from 'lucide';
 import { blendDraw } from '../render/blendDraw';
 import { createCanvas, get2d } from '../core/canvas';
@@ -123,7 +124,7 @@ export class FillTool implements Tool {
     const cmd = editor.paintLayer(
       layer,
       rect,
-      isMask ? 'Plechovka (maska)' : 'Plechovka',
+      isMask ? `Plechovka${maskLabelSuffix(layer)}` : 'Plechovka',
       (ctx) => {
         if (isMask) {
           paintMaskValue(ctx, shape, -layer.x, -layer.y, luminance(color), o.opacity);

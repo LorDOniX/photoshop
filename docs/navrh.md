@@ -808,6 +808,56 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   a stín v nových režimech, vrstva úprav s Prolnout, pokud, ořezaná vrstva v režimu Dělit. Výkon: 2000 × 2000 px
   v režimu po pixelech ~170 ms.
 
+## Verze 0.38 – Kanály, alfa kanály, uložení výběru, rychlá maska (hotovo)
+
+- core/channels.ts: `AlphaChannel extends Layer` – zástupná vrstva (skupina 1 × 1 px), jejíž maska je plátno kanálu
+  velikosti dokumentu (hodnota v alfě, jako maska skupiny). Díky tomu všechno, co umí kreslit do masky (štětec, guma,
+  plechovka, přechod, razítka, retuš, filtry, úpravy obrazu, `PaintCommand`, `SetMaskCommand`, filterSession), funguje
+  i na kanálu beze změny. Volby `overlayColor`, `overlayOpacity`, `selectedAreas` (jen u rychlé masky – data se při změně
+  obrátí, aby výběr zůstal), `quick` = rychlá maska. Pomocné funkce: hodnoty kanálu přes dokument, plátno z hodnot, výběr
+  z kanálu / hodnoty z výběru, `combineValues` (nahradit / přidat = max / odečíst = a·(1 − b) / průnik = min),
+  `colorChannelValues` (R / G / B / jas × alfa), `nextChannelName`, `maskLabelSuffix` (popis kroku „(kanál)“ /
+  „(rychlá maska)“).
+- ImageDocument: `channels`, `getChannel`, `getTarget` (vrstva nebo kanál – příkazy pixelů a masek hledají cíl přes ni),
+  `quickMask`, `insertChannel` / `removeChannel` / `setChannels`; změny `channels` (seznam, volby) a `channelPixels`
+  (výřez) – složení vrstev ani panel Vrstvy je nepřepočítávají. `captureState` / `applyState` a `mapLayers` v imageOps
+  (velikost obrazu, plátna, otočení, převrácení, oříznutí) zahrnují kanály; `Editor.applyDocState` je pak srovná na celé
+  plátno v (0, 0) (mimo dokument je kanál černý). Snímky historie a *Duplikovat* kanály kopírují (duplikát bez rychlé masky).
+- commands/channelCommands.ts: `AddChannelCommand`, `RemoveChannelCommand`, `ChannelPropsCommand` (název, barva, krytí,
+  význam barvy).
+- Editor: stav zobrazení `channelView` za dokument (`colors` = zobrazené barevné kanály, `target` = upravovaný alfa
+  kanál). `setChannelTarget(id)` zobrazí jen ten kanál (šedě, barevné vypne), `null` = zpět na RGB a skryje ostatní alfa
+  kanály; nová rychlá maska se stane cílem automaticky, výběr vrstvy cíl (kromě rychlé masky) zruší, maska vrstvy
+  a kanál se vylučují. `paintTarget` a `sessionTarget` (pixelSession) vracejí kanál jako cíl typu `mask`; `canAdjust`
+  a `canFilter` kanál povolí. Zobrazení jednoho barevného kanálu je jen pohled – kreslí se dál do celé vrstvy.
+- render/channelView.ts: obraz pro zobrazení počítaný ze složení vrstev v ohraničení změn (z mezipaměti složení
+  a změn kanálů) – výchozí stav vrací přímo složení (žádná režie). Jeden barevný kanál = šedě (přes bílou), dva = barevně
+  bez skrytého, bez barevných = první viditelný alfa kanál šedě; ostatní viditelné kanály = překryv barvou kanálu
+  s krytím (255 − v)/255 × krytí (černá = barva, jako maskované oblasti ve Photoshopu).
+- ui/ChannelsPanel.ts (náhrada atrapy): řádky RGB, R, G, B (náhledy ze složení), alfa kanály a rychlá maska
+  (kurzíva), oka, zkratky Ctrl+2…5 (akce `channel.show.*`), klik / Shift+klik, Ctrl(+Shift/Alt)+klik = výběr, dvojklik
+  na název = přejmenování, na náhled = Možnosti kanálu, přetažení řádku na Nový / Koš, patička (Načíst výběr, Uložit
+  výběr, Nový, Smazat), nabídka ≡ panelu. Náhledy se překreslují nejvýš jednou za snímek (rafThrottle).
+- app/channelActions.ts: Nový / Duplikovat (i barevný kanál) / Smazat kanál, Možnosti kanálu, Načíst výběr (zdroj:
+  alfa kanál, průhlednost nebo maska aktivní vrstvy, R / G / B / RGB z panelu; invertovat; operace s výběrem), Uložit výběr
+  (nový kanál s názvem nebo existující s operací – jeden krok historie). Rychlá maska (`Q`, tlačítko v nástrojích – klik
+  = přepnout, dvojklik = možnosti): vstup = `MacroCommand` [přidat kanál z výběru (bez výběru celý bílý), zrušit výběr],
+  výstup = [výběr z kanálu, odebrat kanál]; obojí jde vrátit. Možnosti rychlé masky (barva, krytí, Maskované / Vybrané
+  oblasti) se ukládají v předvolbách (`preferences.quickMask`).
+- Projekt: `channels` v manifestu (název, volby, `quick`) + `channels/N.png` (hodnota v alfě); verze formátu zůstává 4
+  (pole je volitelné). PSD (io/psdChannels.ts): ag-psd alfa kanály přeskakuje a zapisovat je neumí – při čtení najdeme
+  sekci sloučeného obrazu (hlavička → barevná data → zdroje → vrstvy a masky; záporný počet vrstev = průhlednost
+  jako 4. kanál), dekódujeme kanály za barevnými (+ průhledností) z RLE (PackBits) nebo raw; názvy z `alphaChannelNames`,
+  barva / krytí / význam z `alphaChannelDisplayInfo` (přímá barva → alfa kanál s hlášením). Při ukládání zapíše ag-psd
+  názvy a zobrazení do zdrojů a my za sloučený obraz připíšeme RLE data (tabulka délek řádků se vloží za stávající,
+  opraví se počet kanálů v hlavičce). Rychlá maska se do PSD neukládá. Jen 8bitové RGB PSD (ne PSB).
+- Testy: kombinace hodnot, barevné kanály, název kanálu, PackBits tam a zpět, připsání a přečtení alfa kanálů v PSD
+  z ag-psd (neprůhledné i s průhledností – ag-psd soubor dál čte stejně), nepodporovaný soubor. E2e: panel (řádky,
+  zkratky), nový kanál, štětec do kanálu (vrstva beze změny, popis kroku), Invertovat na kanálu, Gaussovo rozostření
+  na kanálu, Ctrl+klik, zobrazení R (šedě), Uložit výběr (nový / odečíst od kanálu), Načíst výběr (invertovat + průnik),
+  Možnosti kanálu + zpět, rychlá maska (Q, kreslení, výstup, zpět, tlačítko, Vybrané oblasti), otočení dokumentu
+  s kanály, smazání + snímek, projekt a PSD tam a zpět (data, názvy, barvy, krytí).
+
 ## Plán dalších verzí
 
 Úplný soupis toho, co chybí, rozdělený do fází 0.36–0.60, je v [plan.md](./plan.md) – další fáze vycházejí z něj.

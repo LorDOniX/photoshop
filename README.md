@@ -111,7 +111,7 @@ kdykoli změnit dvojklikem na náhled. Kreslení do výplňové vrstvy ji zrastr
 
 **PSD (Photoshop):** soubory `.psd` jde otevřít (Soubor → Otevřít nebo přetažením) a uložit (Soubor → Uložit jako PSD,
 `Ctrl+Shift+S`). Převádí se vrstvy, skupiny, názvy, viditelnost, krytí i krytí výplně, režimy prolnutí, poloha, masky vrstev,
-ořezové masky, zámky, možnosti prolnutí (Prolnout, pokud, kanály, vykrojení – hluboké se otevře jako mělké), vrstvy úprav (všech 13 druhů, které editor umí) a výplňové vrstvy (barva, přechod, vzorek), styly vrstvy (úkos a reliéf, satén, stíny, záře, tah barvou, překrytí barvou, vícebarevným přechodem
+ořezové masky, zámky, možnosti prolnutí (Prolnout, pokud, kanály, vykrojení – hluboké se otevře jako mělké), alfa kanály, vrstvy úprav (všech 13 druhů, které editor umí) a výplňové vrstvy (barva, přechod, vzorek), styly vrstvy (úkos a reliéf, satén, stíny, záře, tah barvou, překrytí barvou, vícebarevným přechodem
 a vzorkem, i s režimy prolnutí); použité vzorky se uloží do souboru; soubor obsahuje i sloučený náhled.
 **Textové vrstvy** z Photoshopu jde upravovat jako text (písmo, velikost, řez, barva, zarovnání): dokud se text nezmění,
 ukazuje přesně pixely z Photoshopu, při první úpravě ho editor vykreslí sám na stejném účaří. Otočený, deformovaný nebo svislý
@@ -215,6 +215,24 @@ s nízkým krytím výplně vykrojí díru až na začátek skupiny, hluboké a�
 jezdce *Tato vrstva* (které pixely vrstvy jsou vidět) a *Podkladová vrstva* (přes které pixely podkladu); Alt + tažení
 rozdělí jezdec na dvě poloviny a mezi nimi se vrstva prolíná postupně, dvojklik vrátí celý rozsah. Změny jsou vidět
 hned, OK je jeden krok historie.
+
+**Kanály:** panel Kanály ukazuje RGB a jednotlivé barevné kanály s náhledy (`Ctrl+2` = RGB, `Ctrl+3` / `4` / `5` =
+červený / zelený / modrý). Klik na barevný kanál ho zobrazí šedě, Shift+klik nebo oko přidá / ubere další (zobrazí se
+barevně). Zobrazení jednoho kanálu je jen pohled – kreslí se dál do celé vrstvy. **Alfa kanály** (ikona listu v patičce,
+nabídka ≡ panelu): *Nový*, *Duplikovat* (i barevný kanál – vznikne alfa kanál z jeho hodnot), *Smazat* (i přetažením
+řádku na ikonu listu / koše), dvojklik na název přejmenuje, dvojklik na náhled otevře *Možnosti kanálu* (název, barva
+a krytí překryvu). Klik na alfa kanál ho vybere k úpravám – štětec, guma, plechovka, přechod, razítka, filtry i úpravy
+obrazu pak kreslí do kanálu (bílá = vybráno, černá = nevybráno); s okem u RGB se kanál ukáže jako barevný překryv nad
+obrazem. Ctrl+klik na kanál načte výběr (Ctrl+Shift = přidat, Ctrl+Alt = odečíst, Ctrl+Shift+Alt = průnik), i z barevného
+kanálu nebo RGB (podle jasu). Výběr → **Uložit výběr…** uloží výběr do nového kanálu nebo do existujícího (nahradit,
+přidat, odečíst, průnik), **Načíst výběr…** načte výběr z alfa kanálu, průhlednosti nebo masky aktivní vrstvy (s inverzí
+a operací s aktuálním výběrem). Alfa kanály se ukládají do projektu i PSD (s názvy a barvou překryvu; jen 8bitové RGB).
+
+**Rychlá maska** (`Q` nebo ikona pod barvami v nástrojích): výběr se ukáže jako průsvitný červený překryv přes nevybrané
+oblasti a dá se upravovat čímkoli, co kreslí – černá výběr ubírá, bílá přidává, šedá = částečný výběr; funguje i rozostření
+a další filtry. Další `Q` převede masku zpět na výběr. Dvojklik na ikonu (nebo Výběr → Možnosti rychlé masky) nastaví
+barvu, krytí a zda barva označuje *maskované* nebo *vybrané* oblasti (volby se pamatují). Rychlá maska je v panelu Kanály
+jako dočasný kanál kurzívou; vstup i výstup jsou kroky historie.
 
 **Více vrstev najednou:** vybrané vrstvy jde naráz seskupit (`Ctrl+G`, skupina vznikne na místě nejvyšší z nich),
 sloučit (`Ctrl+E` = Sloučit vrstvy), smazat a posouvat nástrojem Přesun nebo šipkami. Vlastnosti (krytí, režim) se mění

@@ -26,6 +26,25 @@ export class Toolbar {
   private readonly slots: Slot[] = [];
   private flyout: HTMLElement | null = null;
 
+  /** Rychlá maska (Q): klik přepne, dvojklik otevře možnosti; zvýrazněná, dokud je zapnutá. */
+  private createQuickMaskButton(): HTMLButtonElement {
+    const { editor } = this;
+    let timer = 0;
+    const button = iconButton(CircleDot, 'Rychlá maska (Q) – dvojklik = možnosti', () => {
+      // Dvojklik nemá přepnout dvakrát – klik se provede až po krátké prodlevě.
+      clearTimeout(timer);
+      timer = window.setTimeout(() => editor.actions.run('select.quickMask'), 220);
+    }, 'tool-btn quick-mask-btn');
+    button.addEventListener('dblclick', () => {
+      clearTimeout(timer);
+      editor.actions.run('select.quickMaskOptions');
+    });
+    const sync = () => button.classList.toggle('active', !!editor.doc.quickMask);
+    editor.on('docChange', (c) => c.kind === 'channels' && sync());
+    editor.on('document', sync);
+    return button;
+  }
+
   constructor(
     private readonly editor: Editor,
     groups: string[][],
@@ -69,7 +88,7 @@ export class Toolbar {
       { class: 'toolbar-bottom' },
       h('div', { class: 'toolbar-sep' }),
       this.createColorWell(),
-      iconButton(CircleDot, 'Rychlá maska (Q) – připravujeme', undefined, 'tool-btn'),
+      this.createQuickMaskButton(),
       iconButton(Monitor, 'Režim zobrazení (F) – připravujeme', undefined, 'tool-btn'),
     );
     this.element = h('aside', { class: 'toolbar' }, h('div', { class: 'tool-grid' }, ...this.slots.map((s) => s.button)), bottom);

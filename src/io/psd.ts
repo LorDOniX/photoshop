@@ -19,7 +19,7 @@ import type {
   VectorContent,
 } from 'ag-psd';
 import { defaultAdjustment, type Adjustment, type BalanceTriple, type Channel } from '../core/adjust';
-import { toHex } from '../core/color';
+import { parseHex, toHex } from '../core/color';
 import { layerPatternIds, renderFill, setFillData, type FillContent } from '../core/fillLayer';
 import { effectBlend, hasActiveEffects, overlayGradient, type BevelEffect, type DropShadowEffect, type GradientOverlayEffect, type LayerEffects, type PatternOverlayEffect, type SatinEffect } from '../core/effects';
 import { getPattern, registerPattern } from '../core/patterns';
@@ -33,6 +33,8 @@ import { defaultBlending, normalizeBlending, normalizeRange, type BlendingOption
 import { Layer, type BlendMode, type LayerColor } from '../core/Layer';
 import { clipSlices, newSlice, numberedSlices } from '../core/slices';
 import { flattenDocument } from '../render/composite';
+import { AlphaChannel, canvasFromValues, channelValues } from '../core/channels';
+import { appendAlphaChannels, readAlphaChannels } from './psdChannels';
 
 /*
  * Otevírání a ukládání PSD přes knihovnu ag-psd (načítá se až při použití – velký modul).
@@ -869,6 +871,7 @@ export async function loadPsd(buffer: ArrayBuffer): Promise<PsdImport> {
     if (img) layer.ctx.drawImage(pixelsToCanvas(img), 0, 0);
     doc.insertLayer(layer);
   }
+  readChannels(buffer, psd, doc, (text) => warnings.add(text));
   doc.setActive(doc.layers.filter((l) => !l.isGroup).at(-1)?.id ?? null);
   doc.guides = (psd.imageResources?.gridAndGuidesInformation?.guides ?? []).map((g) => ({ dir: g.direction === 'vertical' ? 'v' : 'h', pos: g.location }));
   // Řezy: jen uživatelské (automatické si editor dopočítá).
@@ -880,6 +883,31 @@ export async function loadPsd(buffer: ArrayBuffer): Promise<PsdImport> {
     doc.height,
   );
   return { doc, warnings: [...warnings] };
+}
+
+/** Alfa kanály sloučeného obrazu → kanály dokumentu (názvy a barvy ze zdrojů obrazu). */
+function readChannels(buffer: ArrayBuffer, psd: Psd, doc: ImageDocument, warn: (text: string) => void): void {
+  const names = psd.imageResources?.alphaChannelNames ?? [];
+  if (!names.length) return;
+  const read = readAlphaChannels(new Uint8Array(buffer), names);
+  if (!read.length) {
+    warn(`Alfa kanály (${names.join(', ')}) se nepodařilo načíst – podporujeme jen 8bitové RGB PSD.`);
+    return;
+  }
+  const info = psd.imageResources?.alphaChannelDisplayInfo ?? [];
+  doc.setChannels(
+    read.map((c) => {
+      const d = info[c.index];
+      if (d?.kind === 'spot') warn(`${c.name}: přímá barva – načtena jako alfa kanál.`);
+      const color = d?.color ? colorFromPsd(d.color) : undefined;
+      return new AlphaChannel(
+        doc.width,
+        doc.height,
+        { name: c.name, overlayColor: color, overlayOpacity: d ? Math.max(0, Math.min(1, d.opacity)) : undefined, selectedAreas: d?.kind === 'selected' },
+        canvasFromValues(c.values, doc.width, doc.height),
+      );
+    }),
+  );
 }
 
 /** Uloží dokument jako PSD (vrstvy, skupiny, masky, ořezové masky, zámky + sloučený náhled). */
@@ -995,6 +1023,25 @@ export async function savePsd(doc: ImageDocument): Promise<Blob> {
   if (used.length) {
     psd.patterns = used.map((p) => ({ id: p.id, name: p.name, x: 0, y: 0, bounds: { x: 0, y: 0, w: p.width, h: p.height }, data: new Uint8Array(p.data) }));
   }
-  const bytes = writePsdUint8Array(psd, { generateThumbnail: true, noBackground: true });
+  // Alfa kanály (bez rychlé masky): názvy a barvy do zdrojů obrazu, pixely připíšeme za sloučený obraz.
+  const channels = doc.channels.filter((c) => !c.quick);
+  if (channels.length) {
+    psd.imageResources = {
+      ...psd.imageResources,
+      alphaChannelNames: channels.map((c) => c.name),
+      alphaChannelDisplayInfo: channels.map((c) => {
+        const { r, g, b } = parseHex(c.overlayColor);
+        return { color: { r, g, b }, opacity: c.overlayOpacity, kind: c.selectedAreas ? 'selected' : 'protected' };
+      }),
+    };
+  }
+  let bytes = writePsdUint8Array(psd, { generateThumbnail: true, noBackground: true });
+  if (channels.length) {
+    const values = channels.map((c) => {
+      const v = channelValues(c, doc.width, doc.height);
+      return new Uint8Array(v.buffer, v.byteOffset, v.length);
+    });
+    bytes = appendAlphaChannels(bytes, values);
+  }
   return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/vnd.adobe.photoshop' });
 }

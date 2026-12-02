@@ -94,7 +94,7 @@ export class CompositeCache {
 
   /** Zpracuje změnu dokumentu – rozhodne, co je potřeba přeskládat. */
   onChange(c: DocChange): void {
-    if (c.kind === 'selection' || c.kind === 'guides' || c.kind === 'slices') return;
+    if (c.kind === 'selection' || c.kind === 'guides' || c.kind === 'slices' || c.kind === 'channels' || c.kind === 'channelPixels') return;
     if (c.kind === 'pixels' || c.kind === 'props') {
       if (this.split?.midIds.has(c.layerId)) {
         if (this.midDirty === true) return;

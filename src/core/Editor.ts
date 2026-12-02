@@ -52,6 +52,7 @@ import { growSelection } from './selection/floodFill';
 import { SelectionMask, type SelectionMode } from './selection/SelectionMask';
 import { Viewport } from './Viewport';
 import { createId } from './id';
+import type { AlphaChannel } from './channels';
 import { copyContent, liveContent, RestoreSnapshotCommand, type Snapshot } from './snapshot';
 import { DEFAULT_TIP, normalizeTip, type BrushTip } from './paint/brushTip';
 import { ActionRegistry } from './actions';
@@ -86,6 +87,8 @@ interface EditorEvents {
   target: boolean;
   /** Krátké upozornění pro uživatele (např. „nejdřív nastavte zdroj razítka“). */
   notice: string;
+  /** Zobrazení kanálů nebo cíl úprav v kanálu (panel Kanály, rychlá maska). */
+  channelView: void;
 }
 
 /** Kam se kreslí: obrazové pixely aktivní vrstvy, nebo její maska. */
@@ -104,6 +107,8 @@ export interface DocSession {
   fileName: string;
   /** Uložený pohled pro návrat na záložku (null = při prvním zobrazení přizpůsobit oknu). */
   view: { zoom: number; panX: number; panY: number } | null;
+  /** Panel Kanály: co je vidět a kam se kreslí. */
+  channelView: ChannelViewState;
   /** Poslední zrušený výběr pro „Znovu vybrat“. */
   lastSelection: SelectionMask | null;
   layerCounter: number;
@@ -111,6 +116,14 @@ export interface DocSession {
   savedAt: Command | null;
   /** Snímky historie (panel Historie → Nový snímek). */
   snapshots: Snapshot[];
+}
+
+/** Zobrazení kanálů záložky: viditelné barevné kanály R, G, B a upravovaný alfa kanál (null = vrstva). */
+export interface ChannelViewState {
+  colors: [boolean, boolean, boolean];
+  target: string | null;
+  /** Id rychlé masky, na kterou už se cíl přepnul (nová rychlá maska se stane cílem). */
+  quickSeen: string | null;
 }
 
 let sessionCounter = 0;
@@ -227,6 +240,7 @@ export class Editor extends Emitter<EditorEvents> {
       layerCounter: doc.layers.length,
       savedAt: null,
       snapshots: [],
+      channelView: { colors: [true, true, true], target: null, quickSeen: doc.quickMask?.id ?? null },
     };
     session.history.on('change', () => {
       if (session === this.session) this.emit('history');
@@ -357,6 +371,9 @@ export class Editor extends Emitter<EditorEvents> {
     this.unsubscribeDoc = this.doc.on('change', (c) => {
       // Cíl „maska“ platí jen, dokud ji aktivní vrstva má.
       if (this.maskTarget && !this.doc.activeLayer?.mask) this.setMaskTarget(false);
+      if (c.kind === 'channels') this.syncChannelTarget();
+      // Výběr vrstvy vrátí úpravy z alfa kanálu na vrstvu (rychlá maska zůstává cílem).
+      if (c.kind === 'active' && this.targetChannel && !this.targetChannel.quick) this.setChannelTarget(null);
       this.emit('docChange', c);
     });
   }
@@ -1184,6 +1201,14 @@ export class Editor extends Emitter<EditorEvents> {
 
   /** Zapíše nový stav dokumentu jako jeden krok historie. */
   applyDocState(state: DocState, label: string): void {
+    // Alfa kanály pokrývají vždy celý dokument v (0, 0) – nová plocha je černá (nevybraná).
+    for (const ch of this.doc.channels) {
+      const st = state.layers.get(ch.id);
+      if (!st?.mask || (!st.x && !st.y && st.mask.width === state.width && st.mask.height === state.height)) continue;
+      const fitted = createCanvas(state.width, state.height);
+      get2d(fitted).drawImage(st.mask, st.x, st.y);
+      state.layers.set(ch.id, { ...st, mask: fitted, x: 0, y: 0 });
+    }
     this.execute(new DocStateCommand(this.doc, this.doc.captureState(), state, label));
   }
 
@@ -1418,13 +1443,77 @@ export class Editor extends Emitter<EditorEvents> {
 
   setMaskTarget(on: boolean): void {
     const next = on && !!this.doc.activeLayer?.mask;
+    if (next && this.targetChannel) this.setChannelTarget(null);
     if (next === this.maskTarget) return;
     this.maskTarget = next;
     this.emit('target', next);
   }
 
-  /** Aktuální cíl úprav (pixely aktivní vrstvy nebo její maska). */
+  // ---- kanály (0.38) ----
+
+  get channelView(): ChannelViewState {
+    return this.session.channelView;
+  }
+
+  /** Upravovaný alfa kanál (nebo rychlá maska), null = vrstva. */
+  get targetChannel(): AlphaChannel | null {
+    const id = this.session.channelView.target;
+    return id ? this.doc.getChannel(id) : null;
+  }
+
+  /**
+   * Cíl úprav v alfa kanálu (klik na kanál v panelu): kreslí se do kanálu, kanál je vidět, barevné kanály se skryjí
+   * (u rychlé masky zůstanou). null = zpět na vrstvu (barevné kanály vidět, alfa kanály skryté).
+   */
+  setChannelTarget(id: string | null): void {
+    const v = this.session.channelView;
+    const ch = id ? this.doc.getChannel(id) : null;
+    v.target = ch?.id ?? null;
+    if (ch) {
+      if (this.maskTarget) this.setMaskTarget(false);
+      if (!ch.quick) {
+        for (const c of this.doc.channels) if (!c.quick) c.visible = c === ch;
+        v.colors = [false, false, false];
+      }
+      ch.visible = true;
+    } else {
+      for (const c of this.doc.channels) if (!c.quick) c.visible = false;
+      v.colors = [true, true, true];
+    }
+    this.emit('channelView');
+  }
+
+  /** Viditelnost barevných kanálů (oko v panelu Kanály, klik na R / G / B). */
+  setColorChannels(colors: [boolean, boolean, boolean]): void {
+    this.session.channelView.colors = [...colors];
+    this.emit('channelView');
+  }
+
+  /** Viditelnost alfa kanálu (oko) – jen zobrazení, ne krok historie. */
+  setChannelVisible(id: string, visible: boolean): void {
+    const ch = this.doc.getChannel(id);
+    if (!ch || ch.visible === visible) return;
+    ch.visible = visible;
+    this.emit('channelView');
+  }
+
+  /** Po změně seznamu kanálů: zmizelý cíl se zruší, nová rychlá maska se stane cílem. */
+  private syncChannelTarget(): void {
+    const v = this.session.channelView;
+    const quick = this.doc.quickMask;
+    if (quick && quick.id !== v.quickSeen) {
+      v.quickSeen = quick.id;
+      this.setChannelTarget(quick.id);
+      return;
+    }
+    if (!quick) v.quickSeen = null;
+    if (v.target && !this.doc.getChannel(v.target)) this.setChannelTarget(null);
+  }
+
+  /** Aktuální cíl úprav (pixely aktivní vrstvy, její maska, nebo alfa kanál). */
   paintTarget(): PaintTarget | null {
+    const channel = this.targetChannel;
+    if (channel) return { layer: channel, canvas: channel.data, ctx: get2d(channel.data), kind: 'mask' };
     const layer = this.doc.activeLayer;
     if (!layer) return null;
     // Skupina nemá vlastní pixely – upravovat jde jen její masku.

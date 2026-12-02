@@ -5,6 +5,7 @@ import { createCanvas, get2d } from '../core/canvas';
 import { getPattern, isBuiltinPattern, patternCanvas, registerPattern } from '../core/patterns';
 import { ImageDocument } from '../core/ImageDocument';
 import { normalizeBlending } from '../core/blend';
+import { AlphaChannel, channelCanvas, type ChannelOptions } from '../core/channels';
 import { isBlendMode, LAYER_COLORS, Layer, type BlendMode, type LayerProps } from '../core/Layer';
 import { layerPatternIds, setFillData, type FillContent } from '../core/fillLayer';
 import { setTextData, type TextData } from '../core/text';
@@ -48,6 +49,8 @@ interface ProjectManifest {
   guides?: Guide[];
   /** Uživatelské řezy (automatické se dopočítají). */
   slices?: Array<{ x: number; y: number; width: number; height: number; name?: string }>;
+  /** Alfa kanály a rychlá maska (PNG s hodnotou v alfě, přes celý dokument). */
+  channels?: Array<{ id: string; name: string; file: string; quick?: boolean } & Partial<ChannelOptions>>;
 }
 
 /** Zámky vrstvy (starší projekty je nemají). */
@@ -128,6 +131,12 @@ export async function saveProject(doc: ImageDocument): Promise<Blob> {
     files[file] = await toPng(patternCanvas(p));
     patterns.push({ id, name: p.name, file });
   }
+  const channels: NonNullable<ProjectManifest['channels']> = [];
+  for (const ch of doc.channels) {
+    const file = `channels/${channels.length}.png`;
+    files[file] = await toPng(channelCanvas(ch, doc.width, doc.height));
+    channels.push({ id: ch.id, name: ch.name, file, ...(ch.quick ? { quick: true } : {}), ...ch.options });
+  }
   const manifest: ProjectManifest = {
     format: FORMAT,
     version: VERSION,
@@ -137,6 +146,7 @@ export async function saveProject(doc: ImageDocument): Promise<Blob> {
     layers,
     ...(patterns.length ? { patterns } : {}),
     ...(doc.guides.length ? { guides: doc.guides.map((g) => ({ dir: g.dir, pos: g.pos })) } : {}),
+    ...(channels.length ? { channels } : {}),
     ...(doc.slices.length ? { slices: doc.slices.map(({ x, y, width, height, name }) => ({ x, y, width, height, ...(name ? { name } : {}) })) } : {}),
   };
   files['project.json'] = strToU8(JSON.stringify(manifest, null, 2));
@@ -195,6 +205,14 @@ export async function loadProject(data: ArrayBuffer): Promise<ImageDocument> {
       await fromPng(maskBytes, layer.mask);
     }
     doc.insertLayer(layer);
+  }
+  for (const cm of manifest.channels ?? []) {
+    const bytes = files[cm.file];
+    if (!bytes) continue;
+    const data = createCanvas(manifest.width, manifest.height);
+    await fromPng(bytes, data);
+    const { overlayColor, overlayOpacity, selectedAreas } = cm;
+    doc.insertChannel(new AlphaChannel(manifest.width, manifest.height, { id: cm.id, name: String(cm.name ?? 'Alfa'), quick: !!cm.quick, visible: !!cm.quick, overlayColor, overlayOpacity, selectedAreas: !!selectedAreas }, data));
   }
   doc.setActive(manifest.activeLayerId);
   doc.guides = (manifest.guides ?? []).filter((g) => (g.dir === 'h' || g.dir === 'v') && Number.isFinite(g.pos));

@@ -53,7 +53,7 @@ export class FadeSession {
   }
 
   private get canvas(): HTMLCanvasElement | null {
-    const layer = this.editor.doc.getLayer(this.cmd.layerId);
+    const layer = this.editor.doc.getTarget(this.cmd.layerId);
     return (this.cmd.target === 'mask' ? layer?.mask : layer?.canvas) ?? null;
   }
 
@@ -78,7 +78,7 @@ export class FadeSession {
 
   private put(image: ImageData, x: number, y: number): void {
     const canvas = this.canvas;
-    const layer = this.editor.doc.getLayer(this.cmd.layerId);
+    const layer = this.editor.doc.getTarget(this.cmd.layerId);
     if (!canvas || !layer) return;
     get2d(canvas).putImageData(image, x, y);
     this.editor.doc.notifyPixels(layer.id, { x: x + layer.x, y: y + layer.y, width: image.width, height: image.height });

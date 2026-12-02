@@ -46,7 +46,8 @@ import { DocumentTabs, StatusBar } from './ui/DocumentTabs';
 import { HistoryPanel } from './ui/HistoryPanel';
 import { LayersPanel } from './ui/LayersPanel';
 import { MenuBar } from './ui/MenuBar';
-import { createChannelsPanel, createPathsPanel, createSwatchesPanel } from './ui/MiscPanels';
+import { ChannelsPanel, channelViewActions } from './ui/ChannelsPanel';
+import { createPathsPanel, createSwatchesPanel } from './ui/MiscPanels';
 import { OptionsBar } from './ui/OptionsBar';
 import { Toolbar } from './ui/Toolbar';
 import { confirmDialog, showMessage } from './ui/dialogs';
@@ -214,6 +215,9 @@ const menus = buildMenus(editor.actions);
 
 const infoPanel = new InfoPanel(editor, () => canvasView.renderer.cache.composite);
 const navigatorPanel = new NavigatorPanel(editor, () => canvasView.renderer.cache.composite);
+const channelsPanel = new ChannelsPanel(editor, () => canvasView.renderer.cache.composite);
+channelsPanel.bindFooterDrops();
+editor.actions.register(...channelViewActions(editor));
 const historyGroup = new TabbedPanel(editor.actions, [
   { id: 'history', title: 'Historie', element: new HistoryPanel(editor).element, menu: menus.panels.history },
   { id: 'swatches', title: 'Vzorník', element: createSwatchesPanel(editor), menu: menus.panels.swatches },
@@ -224,7 +228,7 @@ const brushPanel = new BrushPanel(editor);
 const textPanel = new TextPanel(editor, textTool);
 const layersGroup = new TabbedPanel(editor.actions, [
   { id: 'layers', title: 'Vrstvy', element: new LayersPanel(editor, { row: menus.layerContext, mask: menus.maskContext }, prefs.layersPanel, (p) => savePreferences({ layersPanel: p })).element, menu: menus.panels.layers },
-  { id: 'channels', title: 'Kanály', element: createChannelsPanel(), menu: menus.panels.channels },
+  { id: 'channels', title: 'Kanály', element: channelsPanel.element, menu: menus.panels.channels },
   { id: 'paths', title: 'Cesty', element: createPathsPanel(), menu: menus.panels.paths },
   { id: 'brush', title: 'Štětec', element: brushPanel.element, menu: menus.panels.brush, onShow: () => brushPanel.update() },
   { id: 'text', title: 'Text', element: textPanel.element, onShow: () => textPanel.update() },

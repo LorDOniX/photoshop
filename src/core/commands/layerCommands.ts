@@ -190,7 +190,7 @@ export class PaintCommand implements Command {
   }
 
   private apply(data: ImageData): void {
-    const layer = this.doc.getLayer(this.layerId);
+    const layer = this.doc.getTarget(this.layerId);
     const canvas = this.target === 'mask' ? layer?.mask : layer?.canvas;
     if (!layer || !canvas) return;
     canvas.getContext('2d')?.putImageData(data, this.x, this.y);
@@ -223,7 +223,7 @@ export class SetMaskCommand implements Command {
   }
 
   do(): void {
-    const layer = this.doc.getLayer(this.layerId);
+    const layer = this.doc.getTarget(this.layerId);
     if (!layer) return;
     this.prevEnabled = layer.maskEnabled;
     if (this.after) this.doc.updateLayer(this.layerId, { maskEnabled: true });

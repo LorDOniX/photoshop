@@ -3,6 +3,7 @@
  * zakázané cookies) se tiše ignoruje – použijí se výchozí hodnoty.
  */
 
+import type { ChannelOptions } from '../core/channels';
 import type { ViewOptions } from '../core/Editor';
 import type { GridSettings } from '../core/guides';
 import type { BrushTip } from '../core/paint/brushTip';
@@ -21,6 +22,8 @@ export interface Preferences {
   brushTip?: Partial<BrushTip>;
   /** Panel Vrstvy: velikost náhledů a náhledy podle vrstvy. */
   layersPanel?: Partial<LayersPanelPrefs>;
+  /** Možnosti rychlé masky (barva a krytí překryvu, co barva označuje). */
+  quickMask?: Partial<ChannelOptions>;
 }
 
 export function loadPreferences(): Preferences {

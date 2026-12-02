@@ -219,7 +219,7 @@ export class LayersPanel {
     editor.on('document', rebuild);
     editor.on('target', rebuild);
     editor.on('docChange', (c) => {
-      if (c.kind === 'selection' || c.kind === 'guides' || c.kind === 'slices') return;
+      if (c.kind === 'selection' || c.kind === 'guides' || c.kind === 'slices' || c.kind === 'channels' || c.kind === 'channelPixels') return;
       if (c.kind === 'pixels') {
         this.dirtyThumbs.add(c.layerId);
         refreshThumbs();

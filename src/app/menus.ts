@@ -203,11 +203,12 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     'select.similar',
     'select.transform',
     '-',
-    todo('Režim rychlé masky', 'Q'),
+    'select.quickMask',
+    'select.quickMaskOptions',
     '-',
     'layer.selectPixels',
-    todo('Načíst výběr'),
-    todo('Uložit výběr'),
+    'select.load',
+    'select.save',
   ];
 
   const filter: MenuItem[] = ['filter.last', '-', ...FILTER_MENU.map(([label, kinds]) => sub(label, kinds.map((k) => `filter.${k}`)))];
@@ -314,7 +315,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
         'layers.thumbsByLayer',
         'layers.thumbsByDocument',
       ],
-      channels: [todo('Nový kanál'), todo('Duplikovat kanál'), todo('Smazat kanál')],
+      channels: ['channel.new', 'channel.duplicate', 'channel.delete', '-', 'channel.options', '-', 'channel.loadSelection', 'channel.saveSelection', '-', 'select.quickMaskOptions'],
       paths: [todo('Nová cesta'), todo('Smazat cestu'), todo('Vytvořit výběr')],
     },
   };

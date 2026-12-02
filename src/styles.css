@@ -1801,3 +1801,12 @@ input.brush-value {
 .blend-range-handle.right {
   clip-path: polygon(50% 0, 100% 100%, 50% 100%);
 }
+
+/* panel Kanály */
+.channel-row .shortcut {
+  color: var(--muted);
+  font-size: 11px;
+}
+.quick-mask-name {
+  font-style: italic;
+}

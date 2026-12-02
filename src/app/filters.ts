@@ -273,6 +273,7 @@ export const FILTER_MENU: Array<[string, FilterKind[]]> = [
 
 export function filterActions(editor: Editor): Action[] {
   const canFilter = () => {
+    if (editor.targetChannel) return true;
     const l = editor.doc.activeLayer;
     if (!l) return false;
     // U skupiny jen její maska (cíl „maska“).

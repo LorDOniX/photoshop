@@ -17,7 +17,9 @@ import { refitMask, renderText } from './text';
 
 function mapLayers(doc: ImageDocument, fn: (s: LayerState) => LayerState): Map<string, LayerState> {
   const out = new Map<string, LayerState>();
-  for (const l of doc.layers) {
+  // Alfa kanály jsou zástupné vrstvy s maskou – přepočítají se jako masky skupin (Editor.applyDocState je pak
+  // rozšíří na celý dokument).
+  for (const l of [...doc.layers, ...doc.channels]) {
     if (!l.isGroup) {
       out.set(l.id, fn({ canvas: l.canvas, mask: l.mask, x: l.x, y: l.y }));
       continue;

@@ -1,11 +1,9 @@
-import { Eye } from 'lucide';
 import type { Editor } from '../core/Editor';
 import { pickFile } from '../io/files';
 import { defaultSwatches, loadSwatches, readSwatchFile, saveSwatches, type Swatch } from '../io/swatches';
 import { confirmDialog, showForm, showMessage } from './dialogs';
 import { h } from './dom';
 import { showContextMenu } from './Menu';
-import { icon } from './icons';
 
 /**
  * Vzorník – klik nastaví barvu popředí, Alt+klik barvu pozadí, pravé tlačítko = smazat. Nabídka panelu:
@@ -101,28 +99,6 @@ export function createSwatchesPanel(editor: Editor): HTMLElement {
   );
   render();
   return element;
-}
-
-/** Kanály – zatím jen připravené zobrazení. */
-export function createChannelsPanel(): HTMLElement {
-  const row = (name: string, shortcut: string) =>
-    h(
-      'div',
-      { class: 'list-row' },
-      h('span', { class: 'eye' }, icon(Eye, 14)),
-      h('span', { class: 'channel-thumb' }),
-      h('span', { class: 'list-name' }, name),
-      h('span', { class: 'shortcut' }, shortcut),
-    );
-  return h(
-    'div',
-    { class: 'placeholder-panel' },
-    row('RGB', 'Ctrl+2'),
-    row('Červený', 'Ctrl+3'),
-    row('Zelený', 'Ctrl+4'),
-    row('Modrý', 'Ctrl+5'),
-    h('p', { class: 'muted note' }, 'Kanály – připravujeme'),
-  );
 }
 
 export function createPathsPanel(): HTMLElement {

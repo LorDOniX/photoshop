@@ -3,6 +3,7 @@ import type { Editor } from '../core/Editor';
 import { gridLines, gridStep } from '../core/guides';
 import { numberedSlices, sliceLabel, type NumberedSlice, type Slice } from '../core/slices';
 import { outlinePath } from '../core/selection/raster';
+import { ChannelView } from './channelView';
 import { CompositeCache } from './CompositeCache';
 
 /** Okraj pro stín plátna (px). */
@@ -24,6 +25,9 @@ export class Renderer {
   private antsTimer = 0;
   private antsOffset = 0;
   private readonly checker: CanvasPattern | null;
+  /** Zobrazení kanálů (panel Kanály, rychlá maska) a obraz naposledy předaný zmenšenině. */
+  private readonly channels = new ChannelView();
+  private shown: HTMLCanvasElement | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -35,12 +39,19 @@ export class Renderer {
 
     editor.on('docChange', (c) => {
       if (c.kind === 'selection') this.updateAnts();
+      else if (c.kind === 'channels') this.channels.invalidate('all');
+      else if (c.kind === 'channelPixels') this.channels.invalidate(c.rect ?? 'all');
       else this.cache.onChange(c);
       this.requestRender();
     });
     editor.on('document', (doc) => {
       this.updateAnts();
       this.cache.setDocument(doc);
+      this.channels.invalidate('all');
+      this.requestRender();
+    });
+    editor.on('channelView', () => {
+      this.channels.invalidate('all');
       this.requestRender();
     });
     editor.on('view', () => this.requestRender());
@@ -177,10 +188,13 @@ export class Renderer {
     const ctx = this.ctx;
     const dpr = window.devicePixelRatio || 1;
 
-    const changed = this.cache.update();
+    // Složení vrstev, případně přepočtené podle zobrazení kanálů (jeden kanál, překryv rychlé masky…).
+    const shown = this.channels.update(this.cache.composite, doc, this.editor.channelView, this.cache.update());
+    const composite = shown.canvas;
+    const changed = composite !== this.shown ? 'all' : shown.changed;
+    this.shown = composite;
     if (changed === 'all' || !this.pending) this.pending = changed;
     else if (changed && this.pending !== 'all') this.pending = unionRect(this.pending, changed);
-    const composite = this.cache.composite;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
