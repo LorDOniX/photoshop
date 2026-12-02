@@ -130,6 +130,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
     'layer.delete',
     '-',
     sub('Styl vrstvy', [
+      'layer.blendingOptions',
       'layer.style',
       '-',
       'layer.style.bevel',
@@ -257,7 +258,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
   ];
 
   const layerContext: MenuItem[] = [
-    todo('Možnosti prolnutí…'),
+    'layer.blendingOptions',
     'layer.selectPixels',
     '-',
     'layer.duplicate',
@@ -304,7 +305,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
       swatches: ['swatches.add', 'swatches.load', 'swatches.reset'],
       layers: [
         'layers.filter',
-        todo('Možnosti prolnutí'),
+        'layer.blendingOptions',
         'layers.locks',
         'layer.link',
         '-',

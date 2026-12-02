@@ -111,14 +111,14 @@ kdykoli změnit dvojklikem na náhled. Kreslení do výplňové vrstvy ji zrastr
 
 **PSD (Photoshop):** soubory `.psd` jde otevřít (Soubor → Otevřít nebo přetažením) a uložit (Soubor → Uložit jako PSD,
 `Ctrl+Shift+S`). Převádí se vrstvy, skupiny, názvy, viditelnost, krytí i krytí výplně, režimy prolnutí, poloha, masky vrstev,
-ořezové masky, zámky, vrstvy úprav (všech 13 druhů, které editor umí) a výplňové vrstvy (barva, přechod, vzorek), styly vrstvy (úkos a reliéf, satén, stíny, záře, tah barvou, překrytí barvou, vícebarevným přechodem
+ořezové masky, zámky, možnosti prolnutí (Prolnout, pokud, kanály, vykrojení – hluboké se otevře jako mělké), vrstvy úprav (všech 13 druhů, které editor umí) a výplňové vrstvy (barva, přechod, vzorek), styly vrstvy (úkos a reliéf, satén, stíny, záře, tah barvou, překrytí barvou, vícebarevným přechodem
 a vzorkem, i s režimy prolnutí); použité vzorky se uloží do souboru; soubor obsahuje i sloučený náhled.
 **Textové vrstvy** z Photoshopu jde upravovat jako text (písmo, velikost, řez, barva, zarovnání): dokud se text nezmění,
 ukazuje přesně pixely z Photoshopu, při první úpravě ho editor vykreslí sám na stejném účaří. Otočený, deformovaný nebo svislý
 text zůstane obrázkem. Text z editoru se do PSD ukládá jako textová vrstva (Photoshop ho zobrazí a při úpravě vykreslí po svém).
 Co editor neumí – šumové přechody, středy mezi zastávkami přechodu, reliéf tahu, textura a obrys úkosu, obrys saténu, otočení vzorku,
 ostatní vrstvy úprav (míchání kanálů, výběrová barva, vyhledání barev), úpravy jednotlivých barev v odstínu/sytosti, tvary
-a vektorové masky, některé režimy prolnutí – se při otevření vypíše; inteligentní objekty se otevřou jako obrázek. Pro úplné uchování práce je
+a vektorové masky, 3D režimy prolnutí – se při otevření vypíše; inteligentní objekty se otevřou jako obrázek. Pro úplné uchování práce je
 dál nejlepší vlastní formát `.ptsp`.
 
 **Více dokumentů:** každý nový nebo otevřený soubor má vlastní záložku s vlastní historií, zoomem a výběrem.
@@ -199,11 +199,22 @@ celou textovou vrstvu a převádí se i do PSD (odstavcový text jako rámečkov
 **Skupiny:** Ctrl+G vloží aktivní vrstvu do nové skupiny, ikona složky v patičce panelu založí prázdnou skupinu.
 Vrstvy se do skupiny přetahují na řádek skupiny (horní okraj řádku = nad skupinu), šipka u skupiny ji sbalí.
 Skrytí, krytí a režim prolnutí skupiny platí pro celý obsah; nástroj Přesun posouvá celou skupinu;
+nová skupina má režim *Průchod* (vrstvy uvnitř se prolínají i s tím, co je pod skupinou; krytí a maska skupiny pak výsledek
+jen ztlumí), v režimu *Normální* a ostatních se obsah skupiny nejdřív složí zvlášť (izolovaně);
 Ctrl+[ / Ctrl+] na okraji skupiny vrstvu ze skupiny vyřadí. Smazání skupiny smaže i obsah.
 **Maska skupiny** (aktivní skupina + ikona masky v patičce nebo Vrstva → Rastrová maska): skryje část celého obsahu skupiny.
 Pokrývá plátno dokumentu (mimo ni je obsah skrytý), posouvá se spolu s obsahem skupiny a upravuje se jako maska vrstvy
 (klik na náhled vedle ikony složky, štětec, plechovka, přechod, filtry i úpravy obrazu). *Sloučit skupinu* (`Ctrl+E`) ji
 použije; *Použít masku* je jen u vrstev. Ukládá se do projektu i PSD.
+
+**Režimy prolnutí:** všech 27 režimů Photoshopu (i Rozpustit, Lineární ztmavení / zesvětlení, Tmavší / Světlejší barva,
+Jasné, Lineární a Kolíkové světlo, Tvrdé míchání, Odečíst, Dělit) – u vrstev, skupin, stylů vrstvy, štětce, razítek,
+plechovky, přechodu i *Zeslabit*. **Možnosti prolnutí…** (kontextové menu vrstvy, nabídka ≡ panelu Vrstvy, Vrstva → Styl
+vrstvy): režim, krytí a krytí výplně, *Kanály* R / G / B (vypnutý kanál vrstva nemění), *Vykrojení* (mělké = vrstva
+s nízkým krytím výplně vykrojí díru až na začátek skupiny, hluboké až na průhlednost) a *Prolnout, pokud* – šedá nebo kanál,
+jezdce *Tato vrstva* (které pixely vrstvy jsou vidět) a *Podkladová vrstva* (přes které pixely podkladu); Alt + tažení
+rozdělí jezdec na dvě poloviny a mezi nimi se vrstva prolíná postupně, dvojklik vrátí celý rozsah. Změny jsou vidět
+hned, OK je jeden krok historie.
 
 **Více vrstev najednou:** vybrané vrstvy jde naráz seskupit (`Ctrl+G`, skupina vznikne na místě nejvyšší z nich),
 sloučit (`Ctrl+E` = Sloučit vrstvy), smazat a posouvat nástrojem Přesun nebo šipkami. Vlastnosti (krytí, režim) se mění

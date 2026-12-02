@@ -3,7 +3,7 @@ import { ADJUSTMENT_NAMES, LAYER_ADJUSTMENT_KINDS } from '../core/adjust';
 import type { Editor } from '../core/Editor';
 import { hasActiveEffects } from '../core/effects';
 import { clippingBase, depthOf, isClippingBase, type DropPosition } from '../core/groups';
-import { BLEND_MODES, LAYER_COLORS, LOCK_KINDS, type BlendMode, type Layer, type LayerProps, type LockKind } from '../core/Layer';
+import { BLEND_MODES, LAYER_COLORS, PASS_THROUGH, LOCK_KINDS, type BlendMode, type Layer, type LayerProps, type LockKind } from '../core/Layer';
 import { showForm } from './dialogs';
 import { drawMaskPreview } from '../core/mask';
 import { iconButton, SliderField, toggleButton } from './controls';
@@ -113,6 +113,8 @@ export class LayersPanel {
     this.blend = h(
       'select',
       { class: 'opt-select blend-select', title: 'Režim prolnutí' },
+      // Průchod jen u skupin (u vrstev skrytý).
+      h('option', { value: PASS_THROUGH.value, class: 'blend-pass' }, PASS_THROUGH.label),
       ...BLEND_MODES.flatMap((m, i) => [
         i > 0 && BLEND_MODES[i - 1].group !== m.group ? h('option', { disabled: true }, '──────────') : null,
         h('option', { value: m.value }, m.label),
@@ -229,6 +231,7 @@ export class LayersPanel {
   private render(): void {
     const { doc } = this.editor;
     const active = doc.activeLayer;
+    (this.blend.querySelector('.blend-pass') as HTMLOptionElement).hidden = !active?.isGroup;
     this.blend.value = active?.blendMode ?? 'source-over';
     this.blend.disabled = !active;
     this.opacity.setValue(Math.round((active?.opacity ?? 1) * 100));

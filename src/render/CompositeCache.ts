@@ -32,10 +32,11 @@ interface Split {
 function overSafe(node: TreeNode<Layer>): boolean {
   const l = node.item;
   // Vrstva úprav mění všechno pod sebou – úsek s ní nejde předskládat zvlášť.
-  if (!l.isGroup) return l.blendMode === 'source-over' && !l.adjustment;
-  // Průchozí skupina (100 %, Normální) skládá potomky přímo do okolí.
-  if (l.opacity >= 1 && l.blendMode === 'source-over') return node.children.every(overSafe);
-  return l.blendMode === 'source-over';
+  // Možnosti prolnutí (Prolnout, pokud, vykrojení) závisí na podkladu.
+  if (!l.isGroup) return l.blendMode === 'source-over' && !l.adjustment && !l.blending;
+  // Průchozí skupina skládá potomky přímo do okolí (s krytím / maskou je výsledek „přes“, pokud jsou potomci „přes“).
+  if (l.blendMode === 'pass-through') return node.children.every(overSafe);
+  return l.blendMode === 'source-over' && !l.blending;
 }
 
 function collectIds(nodes: readonly TreeNode<Layer>[], out: Set<string>): Set<string> {
@@ -120,7 +121,7 @@ export class CompositeCache {
   private structureKey(): string {
     const d = this.doc;
     const group = (l: Layer) => (l.isGroup ? `${l.opacity >= 1 ? 'g1' : 'g'}${l.visible ? 'v' : ''}${l.hasActiveMask ? 'm' : ''}` : '');
-    return `${d.width}x${d.height}|${d.activeLayerId}|${d.layers.map((l) => `${l.id}:${l.parentId}:${l.clipped ? 1 : 0}:${l.blendMode}:${group(l)}${l.adjustment ? 'a' : ''}`).join(',')}`;
+    return `${d.width}x${d.height}|${d.activeLayerId}|${d.layers.map((l) => `${l.id}:${l.parentId}:${l.clipped ? 1 : 0}:${l.blendMode}:${group(l)}${l.adjustment ? 'a' : ''}${l.blending ? `b${l.knockout}` : ''}`).join(',')}`;
   }
 
   /** Rozdělí kořenové uzly na pod / střed / nad podle aktivní vrstvy. */

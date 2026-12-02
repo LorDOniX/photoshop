@@ -1,4 +1,5 @@
 import { Bandage, Grid3x3, Highlighter, Stamp } from 'lucide';
+import { blendDraw } from '../render/blendDraw';
 import { luma } from '../core/adjust';
 import { clipRect, cloneCanvas, createCanvas, get2d, unionRect, type Rect } from '../core/canvas';
 import { PaintCommand, type PaintTargetKind } from '../core/commands/layerCommands';
@@ -309,8 +310,7 @@ export class StampTool implements Tool {
     lc.save();
     lc.clearRect(area.x, area.y, width, height);
     lc.drawImage(s.snapshot, area.x, area.y, width, height, area.x, area.y, width, height);
-    lc.globalCompositeOperation = this.blendMode;
-    lc.drawImage(tile, area.x, area.y);
+    blendDraw(lc, tile, area.x, area.y, this.blendMode);
     lc.restore();
     if (s.lockAlpha) restoreAlpha(lc, area.x, area.y, get2d(s.snapshot).getImageData(area.x, area.y, width, height));
     s.bounds = unionRect(s.bounds, area);
@@ -408,8 +408,7 @@ export class StampTool implements Tool {
       lc.drawImage(s.snapshot, x, y, width, height, x, y, width, height);
       // Retušování: během tahu náhled (klon / označení), výsledek až po puštění.
       lc.globalAlpha = this.heals ? 1 : s.opacity;
-      lc.globalCompositeOperation = this.heals ? 'source-over' : this.blendMode;
-      lc.drawImage(tile, x, y);
+      blendDraw(lc, tile, x, y, this.heals ? 'source-over' : this.blendMode);
       lc.restore();
       if (s.lockAlpha) restoreAlpha(lc, x, y, get2d(s.snapshot).getImageData(x, y, width, height));
     }

@@ -1,4 +1,5 @@
-import { createCanvas, get2d, type Rect } from './canvas';
+import { get2d, type Rect } from './canvas';
+import { blendPixels } from './blend';
 import { PaintCommand } from './commands/layerCommands';
 import type { Editor } from './Editor';
 import { filterReach, scaleFilter, type Filter } from './filters';
@@ -67,15 +68,9 @@ export class FadeSession {
       const d = image.data;
       for (let p = 0; p < d.length; p++) d[p] = before.data[p] + (after.data[p] - before.data[p]) * opacity;
     } else {
-      const c = createCanvas(w, h);
-      const ctx = get2d(c);
-      ctx.putImageData(before, 0, 0);
-      const top = createCanvas(w, h);
-      get2d(top).putImageData(after, 0, 0);
-      ctx.globalAlpha = opacity;
-      ctx.globalCompositeOperation = blend;
-      ctx.drawImage(top, 0, 0);
-      image = ctx.getImageData(0, 0, w, h);
+      // Ostatní režimy po pixelech (stejné vzorce jako při skládání vrstev).
+      image = new ImageData(new Uint8ClampedArray(before.data), w, h);
+      blendPixels(image.data, after.data, blend, { alpha: opacity, width: w });
     }
     this.result = image;
     this.put(image, x, y);

@@ -1,4 +1,5 @@
 import { PaintBucket } from 'lucide';
+import { blendDraw } from '../render/blendDraw';
 import { createCanvas, get2d } from '../core/canvas';
 import type { Editor, PaintTarget } from '../core/Editor';
 import type { SelectionMask } from '../core/selection/SelectionMask';
@@ -136,8 +137,7 @@ export class FillTool implements Tool {
         pctx.fillStyle = (o.source === 'pattern' && canvasPattern(pctx, o.patternId, -b.x, -b.y)) || color;
         pctx.fillRect(0, 0, b.width, b.height);
         ctx.globalAlpha = o.opacity;
-        ctx.globalCompositeOperation = o.blendMode;
-        ctx.drawImage(piece, rect.x, rect.y);
+        blendDraw(ctx, piece, rect.x, rect.y, o.blendMode);
       },
       target.kind,
     );

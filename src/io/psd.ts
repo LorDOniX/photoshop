@@ -29,6 +29,7 @@ import { setTextData, textOrigin, textProps, type FontStyle, type TextAlign, typ
 import { createCanvas, get2d } from '../core/canvas';
 import { buildTree, type TreeNode } from '../core/groups';
 import { ImageDocument } from '../core/ImageDocument';
+import { defaultBlending, normalizeBlending, normalizeRange, type BlendingOptions } from '../core/blend';
 import { Layer, type BlendMode, type LayerColor } from '../core/Layer';
 import { clipSlices, newSlice, numberedSlices } from '../core/slices';
 import { flattenDocument } from '../render/composite';
@@ -46,73 +47,85 @@ export function isPsdFile(file: File): boolean {
   return file.name.toLowerCase().endsWith(PSD_EXTENSION) || file.type === 'image/vnd.adobe.photoshop';
 }
 
-/** PSD režim → režim editoru (Canvas 2D). Režimy, které canvas nemá, se nahradí nejbližším. */
+/** PSD režim → režim editoru (všechny režimy Photoshopu; Průchod jen u skupin – u vrstvy se z něj stane Normální). */
 const FROM_PSD: Partial<Record<PsdBlendMode, BlendMode>> = {
   normal: 'source-over',
-  'pass through': 'source-over',
+  'pass through': 'pass-through',
+  dissolve: 'dissolve',
   darken: 'darken',
   multiply: 'multiply',
   'color burn': 'color-burn',
+  'linear burn': 'linear-burn',
+  'darker color': 'darker-color',
   lighten: 'lighten',
   screen: 'screen',
   'color dodge': 'color-dodge',
+  'linear dodge': 'linear-dodge',
+  'lighter color': 'lighter-color',
   overlay: 'overlay',
   'soft light': 'soft-light',
   'hard light': 'hard-light',
+  'vivid light': 'vivid-light',
+  'linear light': 'linear-light',
+  'pin light': 'pin-light',
+  'hard mix': 'hard-mix',
   difference: 'difference',
   exclusion: 'exclusion',
+  subtract: 'subtract',
+  divide: 'divide',
   hue: 'hue',
   saturation: 'saturation',
   color: 'color',
   luminosity: 'luminosity',
 };
 
-/** Náhrady za režimy, které Canvas 2D neumí (vzhled se trochu liší). */
-const APPROXIMATE: Partial<Record<PsdBlendMode, BlendMode>> = {
-  'linear burn': 'color-burn',
-  'darker color': 'darken',
-  'linear dodge': 'color-dodge',
-  'lighter color': 'lighten',
-  'vivid light': 'hard-light',
-  'linear light': 'hard-light',
-  'pin light': 'hard-light',
-  'hard mix': 'hard-light',
-  subtract: 'difference',
-  divide: 'color-dodge',
-  dissolve: 'source-over',
-};
+const TO_PSD = Object.fromEntries(Object.entries(FROM_PSD).map(([psd, mode]) => [mode, psd])) as Record<BlendMode, PsdBlendMode>;
 
-const TO_PSD: Record<BlendMode, PsdBlendMode> = {
-  'source-over': 'normal',
-  darken: 'darken',
-  multiply: 'multiply',
-  'color-burn': 'color burn',
-  lighten: 'lighten',
-  screen: 'screen',
-  'color-dodge': 'color dodge',
-  overlay: 'overlay',
-  'soft-light': 'soft light',
-  'hard-light': 'hard light',
-  difference: 'difference',
-  exclusion: 'exclusion',
-  hue: 'hue',
-  saturation: 'saturation',
-  color: 'color',
-  luminosity: 'luminosity',
-};
-
-/** Režim prolnutí z PSD; `note` dostane popis náhrady nebo nepodporovaného režimu. */
+/** Režim prolnutí z PSD; `note` dostane popis nepodporovaného režimu (3D režimy apod. → Normální). */
 export function blendFromPsd(mode: PsdBlendMode | undefined, note: (text: string) => void): BlendMode {
   if (!mode) return 'source-over';
   const exact = FROM_PSD[mode];
   if (exact) return exact;
-  const approx = APPROXIMATE[mode];
-  note(`režim „${mode}“ nahrazen podobným`);
-  return approx ?? 'source-over';
+  note(`režim „${mode}“ nahrazen Normálním`);
+  return 'source-over';
 }
 
 export function blendToPsd(mode: BlendMode): PsdBlendMode {
   return TO_PSD[mode] ?? 'normal';
+}
+
+/** Rozsahy Prolnout, pokud z PSD: šedá + kanály R, G, B (zdroj = tato vrstva, cíl = podkladová). */
+export function blendingFromPsd(p: PsdLayer, note: (text: string) => void): BlendingOptions | null {
+  const ranges = p.blendingRanges;
+  const restricted = p.channelBlendingRestrictions ?? [];
+  const b = defaultBlending();
+  if (ranges) {
+    b.blendIf[0] = { self: normalizeRange(ranges.compositeGrayBlendSource), under: normalizeRange(ranges.compositeGraphBlendDestinationRange) };
+    ranges.ranges.slice(0, 3).forEach((r, i) => (b.blendIf[i + 1] = { self: normalizeRange(r.sourceRange), under: normalizeRange(r.destRange) }));
+  }
+  for (const c of restricted) if (c >= 0 && c < 3) b.channels[c] = false;
+  // ag-psd čte vykrojení jen jako zapnuto / vypnuto – hluboké se otevře jako mělké.
+  if (p.knockout) {
+    b.knockout = 'shallow';
+    if (p.children) note('vykrojení skupiny se nepoužije');
+  }
+  return normalizeBlending(b);
+}
+
+/** Možnosti prolnutí do PSD (pole vrstvy ag-psd). */
+export function blendingToPsd(b: BlendingOptions | null): Pick<PsdLayer, 'blendingRanges' | 'channelBlendingRestrictions' | 'knockout'> {
+  if (!b) return {};
+  const [g, ...rgb] = b.blendIf;
+  const restricted = b.channels.flatMap((on, i) => (on ? [] : [i]));
+  return {
+    blendingRanges: {
+      compositeGrayBlendSource: [...g.self],
+      compositeGraphBlendDestinationRange: [...g.under],
+      ranges: rgb.map((r) => ({ sourceRange: [...r.self], destRange: [...r.under] })),
+    },
+    ...(restricted.length ? { channelBlendingRestrictions: restricted } : {}),
+    ...(b.knockout !== 'none' ? { knockout: true } : {}),
+  };
 }
 
 // ---- barvy, efekty, text ----
@@ -769,6 +782,7 @@ export async function loadPsd(buffer: ArrayBuffer): Promise<PsdImport> {
         effects: p.children ? null : effectsFromPsd(p.effects, globalAngle, note),
         fillOpacity: p.children ? 1 : (p.fillOpacity ?? 1),
         color: layerColorFromPsd(p.layerColor),
+        blending: blendingFromPsd(p, note),
         linkGroup: p.linkGroup && p.linkGroupEnabled !== false ? `psd-link-${p.linkGroup}` : null,
       };
       if (p.children && p.effects && !p.effects.disabled) note('efekty skupiny se nezobrazí');
@@ -881,6 +895,7 @@ export async function savePsd(doc: ImageDocument): Promise<Blob> {
       opacity: l.opacity,
       protected: { position: l.lockPosition, composite: l.lockPixels, transparency: l.lockTransparency },
       layerColor: l.color,
+      ...blendingToPsd(l.blending),
     };
     if (l.linkGroup) {
       if (!linkIds.has(l.linkGroup)) linkIds.set(l.linkGroup, linkIds.size + 1);
@@ -888,9 +903,7 @@ export async function savePsd(doc: ImageDocument): Promise<Blob> {
       base.linkGroupEnabled = true;
     }
     if (l.isGroup) {
-      // Skupina 100 % a Normální se u nás skládá průchozí – jako „pass through“ ve Photoshopu.
-      const passThrough = l.opacity >= 1 && l.blendMode === 'source-over';
-      const group: PsdLayer = { ...base, blendMode: passThrough ? 'pass through' : blendToPsd(l.blendMode), opened: !l.collapsed, children: node.children.map(toPsd) };
+      const group: PsdLayer = { ...base, blendMode: blendToPsd(l.blendMode), opened: !l.collapsed, children: node.children.map(toPsd) };
       if (l.mask) {
         const { width: mw, height: mh } = l.mask;
         const alpha = get2d(l.mask).getImageData(0, 0, mw, mh).data;

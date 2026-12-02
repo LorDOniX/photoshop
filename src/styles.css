@@ -1751,3 +1751,53 @@ input.brush-value {
 .history-snap:hover .history-snap-remove {
   display: flex;
 }
+
+/* Možnosti prolnutí: jezdce Prolnout, pokud (černý a bílý, každý ze dvou polovin) */
+.blend-range {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.blend-range-head {
+  display: flex;
+  justify-content: space-between;
+}
+.blend-range-values {
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+.blend-range-track {
+  position: relative;
+  height: 24px;
+  margin: 0 6px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.blend-range-bar {
+  height: 12px;
+  border: 1px solid #2c2c2c;
+  background: linear-gradient(to right, #000, #fff);
+}
+.blend-range-handle {
+  position: absolute;
+  top: 12px;
+  width: 12px;
+  height: 11px;
+  margin-left: -6px;
+  border: none;
+  pointer-events: none;
+}
+.blend-range-handle.dark {
+  background: #111;
+}
+.blend-range-handle.light {
+  background: #f2f2f2;
+}
+/* polovina trojúhelníku – spojené poloviny dají celý trojúhelník */
+.blend-range-handle.left {
+  clip-path: polygon(50% 0, 50% 100%, 0 100%);
+}
+.blend-range-handle.right {
+  clip-path: polygon(50% 0, 100% 100%, 50% 100%);
+}

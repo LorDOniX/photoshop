@@ -1,4 +1,5 @@
 import { Blend } from 'lucide';
+import { blendDraw } from '../render/blendDraw';
 import { clipRect, createCanvas, get2d } from '../core/canvas';
 import type { Editor } from '../core/Editor';
 import type { BlendMode } from '../core/Layer';
@@ -142,8 +143,7 @@ export class GradientTool implements Tool {
       (ctx) => {
         if (isMask) return blendIntoMask(ctx, piece, r.x, r.y, o.opacity);
         ctx.globalAlpha = o.opacity;
-        ctx.globalCompositeOperation = o.blendMode;
-        ctx.drawImage(piece, r.x, r.y);
+        blendDraw(ctx, piece, r.x, r.y, o.blendMode);
       },
       target.kind,
     );

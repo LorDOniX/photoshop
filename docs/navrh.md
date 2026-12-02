@@ -767,6 +767,47 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   dialog zámků, snímek (obnovení, zpět, znovu, nedotčený snímek), vzorník (přidat, smazat, GPL, nahradit), duplikát
   (nezávislý, nové id, jen sloučené), O aplikaci; regrese 0.31–0.35.
 
+## Verze 0.37 – Režimy prolnutí a Možnosti prolnutí (hotovo)
+
+- core/blend.ts: výpočet po pixelech nad nenásobenými RGBA daty podle W3C Compositing (αo = αs + αb·(1 − αs), barva
+  z Cs, B(Cb, Cs) a Cb podle αs a αb) pro všechny režimy – oddělitelné přes tabulky 256 × 256 (počítají se při prvním
+  použití), neoddělitelné (odstín, sytost, barva, světlost, tmavší / světlejší barva = celá barva podle součtu kanálů)
+  přímo. Nové režimy: Rozpustit (pixel celý / vůbec s pravděpodobností krytí, šum podle polohy ve zdroji – stálý vzor),
+  Lineární ztmavení / zesvětlení, Tmavší / Světlejší barva, Jasné / Lineární / Kolíkové světlo, Tvrdé míchání (Cb + Cs ≥ 255),
+  Odečíst, Dělit. `BlendMode` + `BLEND_MODES` (27 režimů, skupiny jako Photoshop) a `PASS_THROUGH`.
+- render/blendDraw.ts: `blendDraw(ctx, zdroj, x, y, režim, { clip, blending, src })` = drawImage s režimem a krytím
+  `globalAlpha`; režimy canvasu přes `globalCompositeOperation`, ostatní getImageData → `blendPixels` → putImageData jen ve
+  výřezu (zdroj ∩ plátno ∩ `clip` – oříznutí kontextu getImageData nezná). Použité ve skládání vrstev, skupin a ořezových
+  masek, ve stylech vrstvy (vnitřní efekty přes pomocné plátno, stín / záře / vnější úkos), u vrstvy úprav, štětce, razítek,
+  plechovky, přechodu; *Zeslabit* počítá přímo `blendPixels`.
+- Průchod: skupina má explicitní režim `pass-through` (nová skupina ho dostane v konstruktoru, u vrstvy se změní
+  na Normální); Normální skupina je izolovaná. Průchod se 100 % bez masky kreslí potomky přímo, s krytím / maskou do kopie
+  podkladu a pak podklad·(1 − k) + složení·k (destination-out + lighter, k = krytí × maska). `expandPassThrough` rozvíjí jen
+  Průchod (a ne se mělkým vykrojením uvnitř), `overSafe` bere Průchod podle potomků. Projekt verze 4: starší skupina
+  Normální 100 % bez (zapnuté) masky se načte jako Průchod (vykreslí se stejně jako dřív). PSD: `pass through` ↔ Průchod,
+  všechny režimy přesně (3D režimy → Normální s hlášením).
+- Možnosti prolnutí (`Layer.blending`, null = výchozí; `normalizeBlending` hlídá pořadí jezdců): kanály R / G / B (vypnutý
+  kanál zůstane z podkladu), Prolnout, pokud (šedá = 0,299 R + 0,587 G + 0,114 B, R, G, B; rozsah [černá, černá, bílá, bílá]
+  pro tuto a podkladovou vrstvu, mezi rozdělenými jezdci lineárně – váha násobí alfu zdroje) – platí pro obsah + tah vrstvy,
+  izolovanou skupinu, celou ořezovou masku (podle základu) i vrstvu úprav. Vykrojení (`knockOut` v composite.ts): tvar vrstvy
+  (pixely × maska × krytí) nahradí podklad podkladem vykrojení – mělké = snímek na začátku průchozí skupiny (`knockScope`,
+  u izolované skupiny a v kořeni průhlednost), hluboké = průhlednost; obsah se pak kreslí s krytím výplně.
+  Mezipaměť složení: vrstva s možnostmi prolnutí není „přes“ (úsek nad aktivní vrstvou se nepředskládá), klíč struktury je zná.
+- Dialog *Možnosti prolnutí…* (app/blendingOptions.ts; kontextové menu, nabídka panelu Vrstvy, Vrstva → Styl vrstvy):
+  režim (u skupiny i Průchod), krytí, krytí výplně, kanály, vykrojení, Prolnout, pokud s výběrem kanálu a dvěma jezdci
+  (ui/blendRange.ts – poloviny trojúhelníku, Alt + tažení rozdělí podle směru, rozdělené se táhnou samostatně, dvojklik =
+  celý rozsah). Náhled naživo, OK = jeden krok, Zrušit vrátí. Panel Vrstvy: Průchod v nabídce režimu jen u skupiny.
+- PSD: `blendingRanges` (šedá + R, G, B), `channelBlendingRestrictions`, `knockout` (ag-psd zná jen zapnuto → hluboké
+  se otevře jako mělké, vykrojení skupiny se nepoužije).
+- Testy: vzorce nových režimů a režimů canvasu, skládání přes průhlednost, tmavší / světlejší barva, světlost / barva,
+  Rozpustit (podíl, stálý vzor), váha rozsahu, Prolnout, pokud (tato / podkladová, i s jiným režimem), kanály, normalizace;
+  PSD převody (režimy, Průchod, možnosti prolnutí tam a zpět); rozvinutí průchozích skupin. E2e: 11 režimů = vzorec,
+  Průchod / izolovaná / Průchod 50 %, Prolnout, pokud, vykrojení mělké (průchozí i izolovaná skupina) a hluboké, mezipaměť
+  složení = celé složení, PSD a projekt tam a zpět, převod skupin projektu verze 3, režim z panelu (historie), dialog (jezdce
+  i s Alt, náhled, OK = krok, zpět, Zrušit), Průchod u nové skupiny a v panelu, štětec v režimu Odečíst, překrytí barvou
+  a stín v nových režimech, vrstva úprav s Prolnout, pokud, ořezaná vrstva v režimu Dělit. Výkon: 2000 × 2000 px
+  v režimu po pixelech ~170 ms.
+
 ## Plán dalších verzí
 
 Úplný soupis toho, co chybí, rozdělený do fází 0.36–0.60, je v [plan.md](./plan.md) – další fáze vycházejí z něj.

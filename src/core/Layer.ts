@@ -1,4 +1,5 @@
 import type { Adjustment } from './adjust';
+import { normalizeBlending, type BlendingOptions } from './blend';
 import { getFillData, setFillData, type FillContent } from './fillLayer';
 import { cloneCanvas, createCanvas, get2d } from './canvas';
 import type { LayerEffects } from './effects';
@@ -7,6 +8,19 @@ import { getTextData, setTextData, type TextData } from './text';
 
 export type BlendMode =
   | 'source-over'
+  /** Průchod – jen u skupin: potomci se skládají přímo do okolí (viz render/composite.ts). */
+  | 'pass-through'
+  | 'dissolve'
+  | 'linear-burn'
+  | 'darker-color'
+  | 'linear-dodge'
+  | 'lighter-color'
+  | 'vivid-light'
+  | 'linear-light'
+  | 'pin-light'
+  | 'hard-mix'
+  | 'subtract'
+  | 'divide'
   | 'multiply'
   | 'screen'
   | 'overlay'
@@ -23,25 +37,47 @@ export type BlendMode =
   | 'color'
   | 'luminosity';
 
-/** Režimy prolnutí ve skupinách (oddělovače v nabídce jako ve Photopea). */
+/**
+ * Režimy prolnutí ve skupinách (oddělovače v nabídce jako ve Photoshopu). Režimy, které Canvas 2D nemá,
+ * se počítají po pixelech (core/blend.ts). Průchod (jen skupiny) je zvlášť – `PASS_THROUGH`.
+ */
 export const BLEND_MODES: ReadonlyArray<{ value: BlendMode; label: string; group: number }> = [
   { value: 'source-over', label: 'Normální', group: 0 },
+  { value: 'dissolve', label: 'Rozpustit', group: 0 },
   { value: 'darken', label: 'Ztmavit', group: 1 },
   { value: 'multiply', label: 'Násobit', group: 1 },
   { value: 'color-burn', label: 'Ztmavit barvy', group: 1 },
+  { value: 'linear-burn', label: 'Lineární ztmavení', group: 1 },
+  { value: 'darker-color', label: 'Tmavší barva', group: 1 },
   { value: 'lighten', label: 'Zesvětlit', group: 2 },
   { value: 'screen', label: 'Závoj', group: 2 },
   { value: 'color-dodge', label: 'Zesvětlit barvy', group: 2 },
+  { value: 'linear-dodge', label: 'Lineární zesvětlení (přidat)', group: 2 },
+  { value: 'lighter-color', label: 'Světlejší barva', group: 2 },
   { value: 'overlay', label: 'Překrýt', group: 3 },
   { value: 'soft-light', label: 'Měkké světlo', group: 3 },
   { value: 'hard-light', label: 'Tvrdé světlo', group: 3 },
+  { value: 'vivid-light', label: 'Jasné světlo', group: 3 },
+  { value: 'linear-light', label: 'Lineární světlo', group: 3 },
+  { value: 'pin-light', label: 'Kolíkové světlo', group: 3 },
+  { value: 'hard-mix', label: 'Tvrdé míchání', group: 3 },
   { value: 'difference', label: 'Rozdíl', group: 4 },
   { value: 'exclusion', label: 'Vyloučit', group: 4 },
+  { value: 'subtract', label: 'Odečíst', group: 4 },
+  { value: 'divide', label: 'Dělit', group: 4 },
   { value: 'hue', label: 'Odstín', group: 5 },
   { value: 'saturation', label: 'Sytost', group: 5 },
   { value: 'color', label: 'Barva', group: 5 },
   { value: 'luminosity', label: 'Světlost', group: 5 },
 ];
+
+/** Průchod – režim skupiny (v nabídce jen u skupin, před Normální). */
+export const PASS_THROUGH = { value: 'pass-through' as BlendMode, label: 'Průchod' };
+
+/** Je hodnota platný režim prolnutí (pro vrstvu, nebo i Průchod pro skupinu)? */
+export function isBlendMode(value: unknown, group = false): value is BlendMode {
+  return (group && value === 'pass-through') || BLEND_MODES.some((m) => m.value === value);
+}
 
 export interface LayerProps {
   name: string;
@@ -76,6 +112,8 @@ export interface LayerProps {
   color: LayerColor;
   /** Propojení: vrstvy se stejným id skupiny propojení se posouvají spolu (null = nepropojená). */
   linkGroup: string | null;
+  /** Možnosti prolnutí (Prolnout, pokud, kanály, vykrojení); null = výchozí. Viz core/blend.ts. */
+  blending: BlendingOptions | null;
 }
 
 /** Barevné štítky vrstev (jako ve Photoshopu). */
@@ -127,6 +165,7 @@ export class Layer implements LayerProps {
   adjustment: Adjustment | null = null;
   color: LayerColor = 'none';
   linkGroup: string | null = null;
+  blending: BlendingOptions | null = null;
   /** Počítadlo změn pixelů (ImageDocument.notifyPixels) – cache efektů pozná, že je má přepočítat. */
   pixelVersion = 0;
   canvas: HTMLCanvasElement;
@@ -144,6 +183,8 @@ export class Layer implements LayerProps {
     this.parentId = parentId ?? null;
     this.canvas = createCanvas(group ? 1 : width, group ? 1 : height);
     this.ctx = get2d(this.canvas);
+    // Nová skupina je průchozí (jako ve Photoshopu).
+    if (group) this.blendMode = 'pass-through';
     this.setProps(props);
   }
 
@@ -178,14 +219,22 @@ export class Layer implements LayerProps {
   }
 
   getProps(): LayerProps {
-    const { name, visible, opacity, fillOpacity, blendMode, x, y, maskEnabled, lockTransparency, lockPixels, lockPosition, clipped, effects, adjustment, color, linkGroup } = this;
-    return { name, visible, opacity, fillOpacity, blendMode, x, y, maskEnabled, lockTransparency, lockPixels, lockPosition, clipped, effects, adjustment, color, linkGroup };
+    const { name, visible, opacity, fillOpacity, blendMode, x, y, maskEnabled, lockTransparency, lockPixels, lockPosition, clipped, effects, adjustment, color, linkGroup, blending } = this;
+    return { name, visible, opacity, fillOpacity, blendMode, x, y, maskEnabled, lockTransparency, lockPixels, lockPosition, clipped, effects, adjustment, color, linkGroup, blending };
   }
 
   setProps(props: Partial<LayerProps>): void {
     for (const [key, value] of Object.entries(props)) {
       if (value !== undefined) (this as Record<string, unknown>)[key] = value;
     }
+    // Průchod má smysl jen u skupiny; výchozí možnosti prolnutí se drží jako null.
+    if (!this.isGroup && this.blendMode === 'pass-through') this.blendMode = 'source-over';
+    if (props.blending !== undefined) this.blending = normalizeBlending(this.blending);
+  }
+
+  /** Vykrojení vrstvy (jen vrstvy s pixely). */
+  get knockout(): BlendingOptions['knockout'] {
+    return (!this.isGroup && this.blending?.knockout) || 'none';
   }
 
   duplicate(): Layer {
@@ -196,6 +245,7 @@ export class Layer implements LayerProps {
     const fill = this.fill;
     if (fill) setFillData(copy.canvas, fill);
     if (this.adjustment) copy.adjustment = structuredClone(this.adjustment);
+    if (this.blending) copy.blending = structuredClone(this.blending);
     if (this.mask) copy.mask = cloneCanvas(this.mask);
     return copy;
   }

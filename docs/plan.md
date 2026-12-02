@@ -5,7 +5,7 @@ vezme se první nehotová fáze (pořadí jde na požádání změnit), po dokon
 podrobný popis implementace se jako dosud zapíše do [navrh.md](./navrh.md) a nové zjištění (chybějící věc,
 omezení) se doplní do příslušné kategorie i fáze.
 
-Hotové fáze 0.1–0.35 popisuje [navrh.md](./navrh.md). Původní zadání ([prace.md](./prace.md)) je splněné;
+Hotové fáze 0.1–0.37 popisuje [navrh.md](./navrh.md). Původní zadání ([prace.md](./prace.md)) je splněné;
 zbytek je rozšíření směrem k Photoshopu / Photopea.
 
 Zdroj soupisu (stav po verzi 0.35):
@@ -24,7 +24,7 @@ Velikost: **S** do ~500 řádků, **M** ~500–1500, **L** nad 1500 (podle zkuš
 | Fáze | Obsah | Velikost | Závisí na |
 |---|---|---|---|
 | ✅ 0.36 | Drobnosti a připravené ovládání (guma, přesun, vzorník, snímky historie, štítky vrstev…) | M | – |
-| 0.37 | Chybějící režimy prolnutí, Možnosti prolnutí | M–L | – |
+| ✅ 0.37 | Chybějící režimy prolnutí, Možnosti prolnutí | M–L | – |
 | 0.38 | Kanály, alfa kanály, uložení / načtení výběru, rychlá maska | L | – |
 | 0.39 | Transformace: zkosit, zkreslit, perspektiva; perspektivní oříznutí | M | – |
 | 0.40 | Deformace (warp) | M | 0.39 |
@@ -58,7 +58,7 @@ Celkem **25 fází** (8 × M, 8 × M–L, 9 × L).
 ### A. Připravené ovládání bez funkce (drobnosti) → ✅ 0.36
 
 *Hotovo ve verzi 0.36* (navíc přepínač přiblížit / oddálit u Lupy a *Uspořádat do mřížky* v liště Přesunu, které
-byly také jen atrapy). Zbývá jen *Možnosti prolnutí* z nabídky panelu Vrstvy → 0.37.
+byly také jen atrapy). *Možnosti prolnutí* z nabídky panelu Vrstvy → hotovo v 0.37.
 
 - Výběr (obdélník, elipsa, laso…): tlačítko *Upřesnit okraj* v liště voleb (akce `select.refineEdge` existuje, tlačítko není napojené).
 - Guma: *Režim* Štětec / Tužka (v liště je jen atrapa), doplnit i Blok.
@@ -74,7 +74,14 @@ byly také jen atrapy). Zbývá jen *Možnosti prolnutí* z nabídky panelu Vrst
 - Obraz → *Duplikovat* (kopie dokumentu do nové záložky).
 - Další → *O aplikaci*.
 
-### B. Režimy prolnutí a možnosti prolnutí → 0.37
+### B. Režimy prolnutí a možnosti prolnutí → ✅ 0.37
+
+*Hotovo ve verzi 0.37.* Zbývá (zjištěno při 0.37): *Prolnout vnitřní efekty jako skupinu*, *Prolnout ořezané vrstvy
+jako skupinu* (dnes vždy zapnuto), *Vrstva průhlednosti tvaruje vrstvu*, *Maska vrstvy skryje efekty* → 0.49;
+hluboké vykrojení jde až na průhlednost (editor nemá zvláštní vrstvu Pozadí), vykrojení skupiny a ořezaných vrstev
+se nepoužije; ag-psd ukládá vykrojení jen jako zapnuto (hluboké se z PSD otevře jako mělké); Tvrdé míchání nemá zvláštní
+chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* chybí → 0.52.
+
 - Chybějící režimy (Canvas 2D je nemá): Rozpustit, Lineární ztmavení, Tmavší barva, Lineární zesvětlení (Přidat),
   Světlejší barva, Jasné světlo, Lineární světlo, Kolíkové světlo, Tvrdé míchání, Odečíst, Dělit.
   Dnes se z PSD nahrazují podobnými („režim … nahrazen podobným“).
@@ -206,10 +213,10 @@ byly také jen atrapy). Zbývá jen *Možnosti prolnutí* z nabídky panelu Vrst
 - [x] Vzorník: přidat barvu popředí, smazat barvu, načíst vzorník (ACO, GPL, ASE), obnovit výchozí, uložení v prohlížeči.
 - [x] Obraz → Duplikovat; Další → O aplikaci (verze, odkazy).
 
-### 0.37 – Režimy prolnutí a Možnosti prolnutí (M–L)
-- [ ] 11 chybějících režimů: výpočet po pixelech v mezipaměti složení (vrstvy, skupiny, styly, štětec, PSD bez náhrady).
-- [ ] Průchod jako volba režimu skupiny.
-- [ ] Dialog Možnosti prolnutí: Prolnout, pokud (šedá / R / G / B, tato / podkladová vrstva, rozdělené jezdce s Alt),
+### ✅ 0.37 – Režimy prolnutí a Možnosti prolnutí (M–L)
+- [x] 11 chybějících režimů: výpočet po pixelech v mezipaměti složení (vrstvy, skupiny, styly, štětec, PSD bez náhrady).
+- [x] Průchod jako volba režimu skupiny.
+- [x] Dialog Možnosti prolnutí: Prolnout, pokud (šedá / R / G / B, tato / podkladová vrstva, rozdělené jezdce s Alt),
       kanály, vykrojení; kontextové menu a nabídka panelu; projekt a PSD.
 
 ### 0.38 – Kanály, uložení výběru, rychlá maska (L)
@@ -275,6 +282,8 @@ byly také jen atrapy). Zbývá jen *Možnosti prolnutí* z nabídky panelu Vrst
 - [ ] Tah přechodem a vzorkem, reliéf tahu, stažení stínu, otočení vzorku.
 - [ ] Styly skupin, ořezaná skupina.
 - [ ] Středy mezi zastávkami přechodu, šumové přechody; legacy jas / kontrast z PSD.
+- [ ] Rozšířené možnosti prolnutí (zjištěno v 0.37): prolnout vnitřní efekty / ořezané vrstvy jako skupinu, vrstva
+      průhlednosti tvaruje vrstvu, maska vrstvy skryje efekty; vykrojení skupiny.
 
 ### 0.50 – Text II (L)
 - [ ] Styl části textu (běhy stylů): výběr v textu + panel Znak mění jen vybranou část; PSD `styleRuns`
@@ -292,6 +301,7 @@ byly také jen atrapy). Zbývá jen *Možnosti prolnutí* z nabídky panelu Vrst
 - [ ] Tlak pera u Gumy pozadí a Nahrazení barvy.
 - [ ] Duální štětec, textura pro každý otisk.
 - [ ] Předvolby nástrojů (ikona v liště voleb): uložit, vybrat, smazat; jen pro aktuální nástroj / všechny.
+- [ ] Režimy štětce *Za* (kreslí jen do průhledných míst) a *Vymazat* (zjištěno v 0.37).
 
 ### 0.53 – Rozsah barev, Předmět, Výběr objektu (M–L)
 - [ ] Výběr → Rozsah barev (vzorkování, neostrost, rozsahy tónů, náhled výběru).

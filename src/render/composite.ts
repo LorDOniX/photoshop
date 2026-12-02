@@ -1,7 +1,10 @@
 import { applyAdjustment } from '../core/adjust';
+import { hasPixelBlending } from '../core/blend';
 import { clipRect, createCanvas, get2d, type Rect } from '../core/canvas';
+import { effectPadding } from '../core/effects';
 import type { ImageDocument } from '../core/ImageDocument';
 import { buildTree, type TreeNode } from '../core/groups';
+import { blendDraw } from './blendDraw';
 import { renderEffects, type RenderedEffects } from './effects';
 import type { Layer } from '../core/Layer';
 
@@ -23,24 +26,84 @@ function maskedLayer(layer: Layer): HTMLCanvasElement {
 }
 
 /**
- * Vykreslí jednu vrstvu (s maskou a styly vrstvy) posunutou o (−ox, −oy). `withProps` = i s krytím a režimem
- * prolnutí vrstvy; bez nich se kreslí jen obsah (sloučená vrstva si krytí a režim ponechá jako vlastnosti).
- * `withEffects` = včetně stylů vrstvy (stín, tah…).
+ * Vykreslí jednu vrstvu (s maskou a styly vrstvy) posunutou o (−ox, −oy). `withProps` = i s krytím, režimem
+ * prolnutí a možnostmi prolnutí vrstvy; bez nich se kreslí jen obsah (sloučená vrstva si krytí a režim ponechá jako
+ * vlastnosti). `withEffects` = včetně stylů vrstvy (stín, tah…).
  */
 export function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, ox = 0, oy = 0, withProps = true, withEffects = true): void {
   if (withProps && layer.opacity <= 0) return;
   if (layer.adjustment) return applyAdjustmentLayer(ctx, layer, ox, oy);
   ctx.save();
   ctx.globalAlpha = withProps ? layer.opacity : 1;
+  ctx.globalCompositeOperation = 'source-over';
+  const mode = withProps ? layer.blendMode : 'source-over';
+  const blending = withProps ? layer.blending : null;
+  if (withProps && layer.knockout !== 'none') knockOut(ctx, layer, ox, oy);
+  const clip = layerClip(layer, ox, oy);
   const fx = withEffects ? renderEffects(layer) : null;
   if (fx) {
     // Stín a vnější záře se prolínají s okolím vlastním režimem, obsah a tah režimem vrstvy.
     drawUnder(ctx, layer, fx, ox, oy);
-    ctx.globalCompositeOperation = withProps ? layer.blendMode : 'source-over';
-    ctx.drawImage(fx.top, layer.x - ox - fx.pad, layer.y - oy - fx.pad);
-  } else {
-    ctx.globalCompositeOperation = withProps ? layer.blendMode : 'source-over';
+    blendDraw(ctx, fx.top, layer.x - ox - fx.pad, layer.y - oy - fx.pad, mode, { clip, blending });
+  } else if (mode === 'source-over' && !hasPixelBlending(blending)) {
     drawPixels(ctx, layer, ox, oy, 'raw');
+  } else {
+    // Krytí výplně jen násobí krytí (vrstva bez stylů).
+    ctx.globalAlpha *= layer.fillOpacity;
+    const { canvas, src } = pixelSource(layer);
+    blendDraw(ctx, canvas, layer.x - ox, layer.y - oy, mode, { clip, blending, src });
+  }
+  ctx.restore();
+}
+
+/** Výřez, kam vrstva (se styly) kreslí – průnik s právě skládaným výřezem (pro výpočet po pixelech). */
+function layerClip(layer: Layer, ox: number, oy: number): Rect | null {
+  const pad = effectPadding(layer.effects);
+  const r = { x: layer.x - ox - pad, y: layer.y - oy - pad, width: layer.width + pad * 2, height: layer.height + pad * 2 };
+  if (!region) return r;
+  const x = Math.max(r.x, region.x);
+  const y = Math.max(r.y, region.y);
+  const x1 = Math.min(r.x + r.width, region.x + region.width);
+  const y1 = Math.min(r.y + r.height, region.y + region.height);
+  return { x, y, width: Math.max(0, x1 - x), height: Math.max(0, y1 - y) };
+}
+
+/** Pixely vrstvy s maskou (plátno + kreslená část). */
+function pixelSource(layer: Layer): { canvas: HTMLCanvasElement; src?: Rect } {
+  if (!layer.hasActiveMask) return { canvas: layer.canvas };
+  return { canvas: maskedLayer(layer), src: { x: 0, y: 0, width: layer.width, height: layer.height } };
+}
+
+/**
+ * Podklad pro mělké vykrojení: stav plátna na začátku průchozí skupiny (null = průhlednost – kořen dokumentu,
+ * izolovaná skupina, ořezová maska). Plátno má stejné souřadnice jako právě skládaný kontext.
+ */
+let knockScope: HTMLCanvasElement | null = null;
+
+/**
+ * Vykrojení: tvar vrstvy (pixely × maska, krytí vrstvy) nahradí to, co je pod ní, podkladem vykrojení – mělké
+ * = začátek skupiny, hluboké = průhlednost. Obsah vrstvy se pak kreslí s krytím výplně přes něj (výplň 0 = díra).
+ * ctx·(1 − k) + podklad·k – přesně v násobených hodnotách (destination-out + lighter).
+ */
+function knockOut(ctx: CanvasRenderingContext2D, layer: Layer, ox: number, oy: number): void {
+  const { canvas, src } = pixelSource(layer);
+  const x = layer.x - ox;
+  const y = layer.y - oy;
+  const draw = (c: CanvasRenderingContext2D) =>
+    src ? c.drawImage(canvas, src.x, src.y, src.width, src.height, x, y, src.width, src.height) : c.drawImage(canvas, x, y);
+  const target = layer.knockout === 'shallow' ? knockScope : null;
+  ctx.save();
+  ctx.globalAlpha = layer.opacity;
+  ctx.globalCompositeOperation = 'destination-out';
+  draw(ctx);
+  if (target) {
+    const tmp = openBuffer('knockout', ctx.canvas.width, ctx.canvas.height);
+    draw(tmp);
+    tmp.globalCompositeOperation = 'source-in';
+    tmp.drawImage(target, 0, 0);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(tmp.canvas, 0, 0);
+    closeBuffer(tmp);
   }
   ctx.restore();
 }
@@ -75,7 +138,7 @@ function applyAdjustmentLayer(ctx: CanvasRenderingContext2D, layer: Layer, ox: n
       }
     } else weights.fill(Math.round(255 * k));
   }
-  if (layer.blendMode === 'source-over') {
+  if (layer.blendMode === 'source-over' && !hasPixelBlending(layer.blending)) {
     applyAdjustment(img.data, a, weights);
     ctx.putImageData(img, r.x, r.y);
     return;
@@ -87,17 +150,14 @@ function applyAdjustmentLayer(ctx: CanvasRenderingContext2D, layer: Layer, ox: n
   get2d(tmp).putImageData(adjusted, 0, 0);
   ctx.save();
   ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = layer.blendMode;
-  ctx.drawImage(tmp, r.x, r.y);
+  blendDraw(ctx, tmp, r.x, r.y, layer.blendMode, { blending: layer.blending });
   ctx.restore();
 }
 
 /** Vržený stín a vnější záře – každý s vlastním režimem prolnutí (krytí podle `ctx.globalAlpha`). */
 function drawUnder(ctx: CanvasRenderingContext2D, layer: Layer, fx: RenderedEffects, ox: number, oy: number): void {
-  for (const u of fx.under) {
-    ctx.globalCompositeOperation = u.blend;
-    ctx.drawImage(u.canvas, layer.x - ox - fx.pad, layer.y - oy - fx.pad);
-  }
+  const clip = layerClip(layer, ox, oy);
+  for (const u of fx.under) blendDraw(ctx, u.canvas, layer.x - ox - fx.pad, layer.y - oy - fx.pad, u.blend, { clip });
 }
 
 /** Pomocná plátna pro skupiny a ořezové masky podle účelu a hloubky zanoření. */
@@ -143,7 +203,7 @@ export function drawClippedLayer(ctx: CanvasRenderingContext2D, layer: Layer, ox
   if (layer.opacity <= 0) return;
   // Ořezaná vrstva úprav upraví jen základ (a vrstvy ořezané pod ní).
   if (layer.adjustment) return applyAdjustmentLayer(ctx, layer, ox, oy);
-  if (layer.blendMode === 'source-over') {
+  if (layer.blendMode === 'source-over' && !hasPixelBlending(layer.blending)) {
     ctx.save();
     ctx.globalCompositeOperation = 'source-atop';
     ctx.globalAlpha = layer.opacity;
@@ -157,8 +217,7 @@ export function drawClippedLayer(ctx: CanvasRenderingContext2D, layer: Layer, ox
   tmp.drawImage(ctx.canvas, 0, 0);
   ctx.save();
   ctx.globalAlpha = layer.opacity;
-  ctx.globalCompositeOperation = layer.blendMode;
-  ctx.drawImage(tmp.canvas, 0, 0);
+  blendDraw(ctx, tmp.canvas, 0, 0, layer.blendMode, { clip: layerClip(layer, ox, oy), blending: layer.blending });
   ctx.restore();
   closeBuffer(tmp);
 }
@@ -190,7 +249,14 @@ function drawPixels(ctx: CanvasRenderingContext2D, layer: Layer, ox: number, oy:
 
 /** Obsah skupiny (potomci) do pomocného plátna, oříznutý maskou skupiny. */
 function drawGroupContent(ctx: CanvasRenderingContext2D, node: TreeNode<Layer>, ox: number, oy: number, depth: number): void {
-  drawNodes(ctx, node.children, ox, oy, depth);
+  // Izolovaná skupina začíná na průhlednosti – mělké vykrojení uvnitř ní vykrojí až na ni.
+  const scope = knockScope;
+  knockScope = null;
+  try {
+    drawNodes(ctx, node.children, ox, oy, depth);
+  } finally {
+    knockScope = scope;
+  }
   const group = node.item;
   if (!group.hasActiveMask) return;
   // Mimo plátno masky je obsah skrytý (destination-in maže i mimo kreslený obrázek, jen ve výřezu skládání).
@@ -219,7 +285,56 @@ function drawClipGroup(ctx: CanvasRenderingContext2D, baseNode: TreeNode<Layer>,
   ctx.save();
   ctx.globalAlpha = base.opacity;
   if (fx) drawUnder(ctx, base, fx, ox, oy);
-  ctx.globalCompositeOperation = base.blendMode;
+  // Možnosti prolnutí základu platí pro celou ořezovou masku (jako „prolnout ořezané vrstvy jako skupinu“).
+  blendDraw(ctx, buffer.canvas, 0, 0, base.blendMode, { clip: base.isGroup ? region : layerClip(base, ox, oy), blending: base.blending });
+  ctx.restore();
+  closeBuffer(buffer);
+}
+
+/** Má některý přímý potomek mělké vykrojení (potřebuje podklad začátku skupiny)? */
+const needsScope = (children: readonly TreeNode<Layer>[]) => children.some((c) => c.item.visible && c.item.knockout === 'shallow');
+
+/**
+ * Průchozí skupina: potomci se skládají přímo do okolí. S krytím < 100 % nebo maskou se složí do kopie podkladu
+ * a výsledek se s podkladem smíchá: podklad·(1 − k) + složení·k, k = krytí × maska (jako Photoshop).
+ */
+function drawPassThrough(ctx: CanvasRenderingContext2D, node: TreeNode<Layer>, ox: number, oy: number, depth: number): void {
+  const group = node.item;
+  const scope = knockScope;
+  if (group.opacity >= 1 && !group.hasActiveMask) {
+    let snapshot: CanvasRenderingContext2D | null = null;
+    if (needsScope(node.children)) {
+      snapshot = openBuffer(`scope-${depth}`, ctx.canvas.width, ctx.canvas.height);
+      snapshot.drawImage(ctx.canvas, 0, 0);
+      knockScope = snapshot.canvas;
+    }
+    try {
+      // Se snímkem podkladu o úroveň hlouběji (vnořená průchozí skupina si vezme vlastní pomocné plátno).
+      drawNodes(ctx, node.children, ox, oy, snapshot ? depth + 1 : depth);
+    } finally {
+      knockScope = scope;
+      if (snapshot) closeBuffer(snapshot);
+    }
+    return;
+  }
+  const buffer = openBuffer(`pass-${depth}`, ctx.canvas.width, ctx.canvas.height);
+  buffer.drawImage(ctx.canvas, 0, 0);
+  // Podklad se během skládání potomků nemění – poslouží i pro mělké vykrojení.
+  knockScope = ctx.canvas;
+  try {
+    drawNodes(buffer, node.children, ox, oy, depth + 1);
+  } finally {
+    knockScope = scope;
+  }
+  ctx.save();
+  ctx.globalAlpha = group.opacity;
+  ctx.globalCompositeOperation = 'destination-out';
+  if (group.hasActiveMask) {
+    ctx.drawImage(group.mask!, group.x - ox, group.y - oy);
+    buffer.globalCompositeOperation = 'destination-in';
+    buffer.drawImage(group.mask!, group.x - ox, group.y - oy);
+  } else ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.globalCompositeOperation = 'lighter';
   ctx.drawImage(buffer.canvas, 0, 0);
   ctx.restore();
   closeBuffer(buffer);
@@ -245,17 +360,16 @@ export function drawNodes(ctx: CanvasRenderingContext2D, nodes: readonly TreeNod
       continue;
     }
     if (layer.opacity <= 0 || !children.length) continue;
-    // Skupina se 100 % a režimem Normální bez masky je „průchozí“ – potomci se skládají přímo do okolí.
-    if (layer.opacity >= 1 && layer.blendMode === 'source-over' && !layer.hasActiveMask) {
-      drawNodes(ctx, children, ox, oy, depth);
+    if (layer.blendMode === 'pass-through') {
+      drawPassThrough(ctx, node, ox, oy, depth);
       continue;
     }
+    // Izolovaná skupina: obsah se složí zvlášť a vykreslí s krytím, režimem a možnostmi prolnutí skupiny.
     const buffer = openBuffer(depth, ctx.canvas.width, ctx.canvas.height);
     drawGroupContent(buffer, node, ox, oy, depth + 1);
     ctx.save();
     ctx.globalAlpha = layer.opacity;
-    ctx.globalCompositeOperation = layer.blendMode;
-    ctx.drawImage(buffer.canvas, 0, 0);
+    blendDraw(ctx, buffer.canvas, 0, 0, layer.blendMode, { clip: region, blending: layer.blending });
     ctx.restore();
     closeBuffer(buffer);
   }
@@ -269,7 +383,13 @@ export function compositeLayers(ctx: CanvasRenderingContext2D, layers: readonly 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  drawNodes(ctx, buildTree(layers), ox, oy, 0);
+  const scope = knockScope;
+  knockScope = null;
+  try {
+    drawNodes(ctx, buildTree(layers), ox, oy, 0);
+  } finally {
+    knockScope = scope;
+  }
   ctx.restore();
 }
 
@@ -297,11 +417,14 @@ export function compositeRegion(
   } else ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   if (under) ctx.drawImage(under, 0, 0);
   const prev = region;
+  const scope = knockScope;
   region = rect;
+  knockScope = null;
   try {
     drawNodes(ctx, nodes);
   } finally {
     region = prev;
+    knockScope = scope;
   }
   if (over) ctx.drawImage(over, 0, 0);
   ctx.restore();

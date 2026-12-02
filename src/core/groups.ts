@@ -291,13 +291,16 @@ export interface PassThroughItem extends TreeItem {
   blendMode: string;
   clipped: boolean;
   readonly hasActiveMask: boolean;
+  /** Vykrojení (mělké potřebuje začátek skupiny – takovou skupinu nejde rozvinout). */
+  readonly knockout?: string;
 }
 
 const clippedLayer = (n: TreeNode<PassThroughItem> | undefined) => !!n && !n.item.isGroup && n.item.clipped;
 
 /**
  * Uzly, ve kterých jsou průchozí skupiny (rekurzivně) nahrazené svým obsahem – kreslí se úplně stejně, ale mezipaměť
- * složení pak může předskládat i vrstvy uvnitř skupiny. Průchozí = viditelná, 100 %, Normální, bez masky. Nerozvine
+ * složení pak může předskládat i vrstvy uvnitř skupiny. Rozvine se viditelná skupina v režimu Průchod se 100 % a bez
+ * masky, bez potomka s mělkým vykrojením (to vykrojí až na začátek skupiny). Nerozvine
  * se skupina, která je základem ořezové masky (ořezaná vrstva nad ní by se napojila na její horní vrstvu), ani skupina,
  * jejíž spodní vrstva je ořezaná (napojila by se na vrstvu pod skupinou).
  */
@@ -309,9 +312,10 @@ export function expandPassThrough<T extends PassThroughItem>(nodes: readonly Tre
       g.isGroup &&
       g.visible &&
       g.opacity >= 1 &&
-      g.blendMode === 'source-over' &&
+      g.blendMode === 'pass-through' &&
       !g.hasActiveMask &&
       n.children.length > 0 &&
+      !n.children.some((c) => c.item.knockout === 'shallow') &&
       !clippedLayer(nodes[i + 1]) &&
       !clippedLayer(n.children[0]);
     if (pass) out.push(...expandPassThrough(n.children));

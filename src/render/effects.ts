@@ -1,3 +1,4 @@
+import { needsPixelBlend } from '../core/blend';
 import { createCanvas, get2d } from '../core/canvas';
 import { parseHex } from '../core/color';
 import { effectBlend, effectPadding, effectsKey, hasActiveEffects, overlayGradient, overlayPoints, shadowOffset, type LayerEffects } from '../core/effects';
@@ -8,6 +9,7 @@ import type { BlendMode, Layer } from '../core/Layer';
 import { strokeMask } from '../core/paint/stroke';
 import { SelectionMask } from '../core/selection/SelectionMask';
 import { maskToCanvas } from '../core/selection/raster';
+import { blendDraw } from './blendDraw';
 
 /*
  * Vykreslení stylů vrstvy. Výsledek se cachuje podle pixelů vrstvy (identita plátna + pixelVersion),
@@ -143,11 +145,18 @@ function applyInterior(pixels: HTMLCanvasElement, shape: HTMLCanvasElement, e: L
   }
   if (x1 < 0) return;
   ctx.putImageData(img, 0, 0);
-  const paint = (blend: BlendMode, opacity: number, draw: () => void) => {
+  // Vnitřní efekt s režimem prolnutí: režimy, které canvas nemá, přes pomocné plátno a výpočet po pixelech.
+  const paint = (blend: BlendMode, opacity: number, draw: (c: CanvasRenderingContext2D) => void) => {
     ctx.save();
-    ctx.globalCompositeOperation = blend;
     ctx.globalAlpha = opacity;
-    draw();
+    if (needsPixelBlend(blend)) {
+      const tmp = createCanvas(w, h);
+      draw(get2d(tmp));
+      blendDraw(ctx, tmp, 0, 0, blend);
+    } else {
+      ctx.globalCompositeOperation = blend as GlobalCompositeOperation;
+      draw(ctx);
+    }
     ctx.restore();
   };
 
@@ -156,11 +165,11 @@ function applyInterior(pixels: HTMLCanvasElement, shape: HTMLCanvasElement, e: L
     // Vzorek začíná v levém horním rohu vrstvy (pixels mají okraj `pad`).
     const pattern = canvasPattern(ctx, po.patternId, pad, pad, po.scale);
     if (pattern) {
-      paint(effectBlend(po), po.opacity, () => {
+      paint(effectBlend(po), po.opacity, (c) => {
         // Celočíselné zvětšení bez vyhlazení – pixelové vzorky (cihly, šachovnice) zůstanou ostré.
-        ctx.imageSmoothingEnabled = !(po.scale >= 1 && Number.isInteger(po.scale));
-        ctx.fillStyle = pattern;
-        ctx.fillRect(0, 0, w, h);
+        c.imageSmoothingEnabled = !(po.scale >= 1 && Number.isInteger(po.scale));
+        c.fillStyle = pattern;
+        c.fillRect(0, 0, w, h);
       });
     }
   }
@@ -178,13 +187,13 @@ function applyInterior(pixels: HTMLCanvasElement, shape: HTMLCanvasElement, e: L
     });
     const g = createCanvas(w, h);
     get2d(g).putImageData(piece, bounds.x, bounds.y);
-    paint(effectBlend(go), go.opacity, () => ctx.drawImage(g, 0, 0));
+    paint(effectBlend(go), go.opacity, (c) => c.drawImage(g, 0, 0));
   }
   const co = e.colorOverlay;
   if (co?.enabled) {
-    paint(effectBlend(co), co.opacity, () => {
-      ctx.fillStyle = co.color;
-      ctx.fillRect(0, 0, w, h);
+    paint(effectBlend(co), co.opacity, (c) => {
+      c.fillStyle = co.color;
+      c.fillRect(0, 0, w, h);
     });
   }
   const sa = e.satin;
@@ -208,7 +217,7 @@ function applyInterior(pixels: HTMLCanvasElement, shape: HTMLCanvasElement, e: L
       rctx.globalCompositeOperation = 'destination-out';
       rctx.drawImage(gloss, 0, 0);
     }
-    paint(effectBlend(sa), sa.opacity, () => ctx.drawImage(result, 0, 0));
+    paint(effectBlend(sa), sa.opacity, (c) => c.drawImage(result, 0, 0));
   }
   const ig = e.innerGlow;
   if (ig?.enabled) {
@@ -221,18 +230,18 @@ function applyInterior(pixels: HTMLCanvasElement, shape: HTMLCanvasElement, e: L
       gctx.globalCompositeOperation = 'destination-out';
       gctx.drawImage(innerEdge(shape, '#000', ig.size, 0, 0), 0, 0);
     } else glow = innerEdge(shape, ig.color, ig.size, 0, 0);
-    paint(effectBlend(ig), ig.opacity, () => ctx.drawImage(glow, 0, 0));
+    paint(effectBlend(ig), ig.opacity, (c) => c.drawImage(glow, 0, 0));
   }
   const is = e.innerShadow;
   if (is?.enabled) {
     const { dx, dy } = shadowOffset(is.angle, is.distance);
     const shadow = innerEdge(shape, is.color, is.size, dx, dy);
-    paint(effectBlend(is), is.opacity, () => ctx.drawImage(shadow, 0, 0));
+    paint(effectBlend(is), is.opacity, (c) => c.drawImage(shadow, 0, 0));
   }
   const bv = e.bevel;
   if (bv?.enabled && bevel) {
-    paint(bv.shadowBlend, bv.shadowOpacity, () => ctx.drawImage(tint(bevel.dark, bv.shadowColor, w, h), 0, 0));
-    paint(bv.highlightBlend, bv.highlightOpacity, () => ctx.drawImage(tint(bevel.light, bv.highlightColor, w, h), 0, 0));
+    paint(bv.shadowBlend, bv.shadowOpacity, (c) => c.drawImage(tint(bevel.dark, bv.shadowColor, w, h), 0, 0));
+    paint(bv.highlightBlend, bv.highlightOpacity, (c) => c.drawImage(tint(bevel.light, bv.highlightColor, w, h), 0, 0));
   }
 
   const out = ctx.getImageData(0, 0, w, h);

@@ -4,15 +4,19 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createCanvas, get2d } from '../core/canvas';
 import { getPattern, isBuiltinPattern, patternCanvas, registerPattern } from '../core/patterns';
 import { ImageDocument } from '../core/ImageDocument';
-import { LAYER_COLORS, Layer, type LayerProps } from '../core/Layer';
+import { normalizeBlending } from '../core/blend';
+import { isBlendMode, LAYER_COLORS, Layer, type BlendMode, type LayerProps } from '../core/Layer';
 import { layerPatternIds, setFillData, type FillContent } from '../core/fillLayer';
 import { setTextData, type TextData } from '../core/text';
 import { canvasToBlob } from './files';
 
 export const PROJECT_EXTENSION = '.ptsp';
 const FORMAT = 'photoshop-ts-project';
-/** 1 = vrstvy, 2 = + masky vrstev, 3 = + textové vrstvy a skupiny. */
-const VERSION = 3;
+/**
+ * 1 = vrstvy, 2 = + masky vrstev, 3 = + textové vrstvy a skupiny, 4 = skupina v režimu Normální je izolovaná
+ * (průchozí skupina má režim Průchod; dřív byla průchozí každá skupina se 100 %, Normální a bez masky).
+ */
+const VERSION = 4;
 
 interface LayerManifest extends Omit<LayerProps, 'maskEnabled'> {
   id: string;
@@ -47,7 +51,7 @@ interface ProjectManifest {
 }
 
 /** Zámky vrstvy (starší projekty je nemají). */
-function locksOf(lm: Partial<LayerManifest>): Pick<LayerProps, 'lockTransparency' | 'lockPixels' | 'lockPosition' | 'clipped' | 'effects' | 'fillOpacity' | 'adjustment' | 'color' | 'linkGroup'> {
+function locksOf(lm: Partial<LayerManifest>): Pick<LayerProps, 'lockTransparency' | 'lockPixels' | 'lockPosition' | 'clipped' | 'effects' | 'fillOpacity' | 'adjustment' | 'color' | 'linkGroup' | 'blending'> {
   return {
     lockTransparency: !!lm.lockTransparency,
     lockPixels: !!lm.lockPixels,
@@ -58,7 +62,16 @@ function locksOf(lm: Partial<LayerManifest>): Pick<LayerProps, 'lockTransparency
     adjustment: lm.adjustment ?? null,
     color: LAYER_COLORS.some((c) => c.value === lm.color) ? lm.color! : 'none',
     linkGroup: typeof lm.linkGroup === 'string' ? lm.linkGroup : null,
+    blending: normalizeBlending(lm.blending),
   };
+}
+
+/** Režim prolnutí z manifestu (neznámý → Normální); skupiny starších verzí viz VERSION. */
+function blendOf(lm: LayerManifest, version: number): BlendMode {
+  const group = !!lm.group;
+  const mode = isBlendMode(lm.blendMode, group) ? lm.blendMode : 'source-over';
+  if (group && version < 4 && mode === 'source-over' && lm.opacity >= 1 && !(lm.mask && lm.mask.enabled !== false)) return 'pass-through';
+  return mode;
 }
 
 async function toPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
@@ -154,7 +167,8 @@ export async function loadProject(data: ArrayBuffer): Promise<ImageDocument> {
   const doc = new ImageDocument(manifest.width, manifest.height);
   for (const lm of manifest.layers) {
     if (lm.group) {
-      const { id, name, visible, opacity, blendMode, x, y } = lm;
+      const { id, name, visible, opacity, x, y } = lm;
+      const blendMode = blendOf(lm, manifest.version);
       const group = new Layer(1, 1, { id, name, visible, opacity, blendMode, x, y, maskEnabled: lm.mask?.enabled ?? true, group: true, parentId: lm.parentId ?? null, ...locksOf(lm) });
       group.collapsed = lm.group.collapsed;
       if (lm.mask) {
@@ -168,7 +182,8 @@ export async function loadProject(data: ArrayBuffer): Promise<ImageDocument> {
     }
     const bytes = files[lm.file];
     if (!bytes) throw new Error(`Chybí data vrstvy ${lm.name}.`);
-    const { id, name, visible, opacity, blendMode, x, y } = lm;
+    const { id, name, visible, opacity, x, y } = lm;
+    const blendMode = blendOf(lm, manifest.version);
     const layer = new Layer(lm.width, lm.height, { id, name, visible, opacity, blendMode, x, y, maskEnabled: lm.mask?.enabled ?? true, parentId: lm.parentId ?? null, ...locksOf(lm) });
     await fromPng(bytes, layer.canvas);
     if (lm.text) setTextData(layer.canvas, lm.text);

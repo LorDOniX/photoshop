@@ -1,4 +1,5 @@
 import { adjustmentActions, editAdjustmentLayer } from './adjustments';
+import { editBlendingOptions } from './blendingOptions';
 import { editFillLayer, fillLayerActions } from './fillLayers';
 import { filterActions } from './filters';
 import { definePattern, fillWithPattern } from './patternActions';
@@ -752,6 +753,12 @@ export function registerActions(editor: Editor, app: AppContext): void {
     },
 
     // ---- Styly vrstvy ----
+    {
+      id: 'layer.blendingOptions',
+      label: 'Možnosti prolnutí…',
+      run: () => void editBlendingOptions(editor),
+      isEnabled: hasLayer,
+    },
     {
       id: 'layer.style',
       label: 'Styl vrstvy…',

@@ -1,4 +1,5 @@
 import { Brush, Eraser, Pencil, SprayCan } from 'lucide';
+import { blendDraw } from '../render/blendDraw';
 import { PaintCommand, type PaintTargetKind } from '../core/commands/layerCommands';
 import { clipRect, cloneCanvas, createCanvas, get2d, unionRect, type Rect } from '../core/canvas';
 import type { Editor } from '../core/Editor';
@@ -302,8 +303,10 @@ export class BrushTool implements Tool {
       paintMaskValue(lc, output, 0, 0, s.maskValue, s.opacity);
     } else {
       lc.globalAlpha = s.opacity;
-      lc.globalCompositeOperation = this.mode === 'eraser' ? (s.lockAlpha ? 'source-over' : 'destination-out') : this.blendMode;
-      lc.drawImage(output, x, y, width, height, x, y, width, height);
+      if (this.mode === 'eraser') {
+        lc.globalCompositeOperation = s.lockAlpha ? 'source-over' : 'destination-out';
+        lc.drawImage(output, x, y, width, height, x, y, width, height);
+      } else blendDraw(lc, output, x, y, this.blendMode, { src: { x, y, width, height } });
     }
     lc.restore();
     if (s.lockAlpha) restoreAlpha(lc, x, y, get2d(s.snapshot).getImageData(x, y, width, height));

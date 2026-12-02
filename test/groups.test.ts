@@ -118,8 +118,11 @@ describe('strom skupin', () => {
 });
 
 describe('rozvinutí průchozích skupin (mezipaměť složení)', () => {
-  type P = { id: string; parentId: string | null; isGroup: boolean; visible: boolean; opacity: number; blendMode: string; clipped: boolean; hasActiveMask: boolean };
-  /** Zápis jako výše; příznaky za lomítkem: o = krytí 50 %, h = skrytá, m = maska, c = ořezaná, x = režim Násobit. */
+  type P = { id: string; parentId: string | null; isGroup: boolean; visible: boolean; opacity: number; blendMode: string; clipped: boolean; hasActiveMask: boolean; knockout: string };
+  /**
+   * Zápis jako výše; příznaky za lomítkem: o = krytí 50 %, h = skrytá, m = maska, c = ořezaná, x = režim Násobit,
+   * n = Normální (izolovaná skupina; jinak je skupina v režimu Průchod), k = mělké vykrojení.
+   */
   const list = (s: string): P[] =>
     s.split(' ').map((t) => {
       const [body, flags = ''] = t.split('/');
@@ -131,9 +134,10 @@ describe('rozvinutí průchozích skupin (mezipaměť složení)', () => {
         isGroup,
         visible: !flags.includes('h'),
         opacity: flags.includes('o') ? 0.5 : 1,
-        blendMode: flags.includes('x') ? 'multiply' : 'source-over',
+        blendMode: flags.includes('x') ? 'multiply' : isGroup && !flags.includes('n') ? 'pass-through' : 'source-over',
         clipped: flags.includes('c'),
         hasActiveMask: flags.includes('m'),
+        knockout: flags.includes('k') ? 'shallow' : 'none',
       };
     });
   const ids = (s: string) =>
@@ -150,6 +154,10 @@ describe('rozvinutí průchozích skupin (mezipaměť složení)', () => {
     expect(ids('a>g G:g/x')).toBe('g');
     expect(ids('a>g G:g/m')).toBe('g');
     expect(ids('a>g G:g/h')).toBe('g');
+    // Normální skupina je izolovaná (od 0.37), stejně jako skupina s mělkým vykrojením uvnitř.
+    expect(ids('a>g G:g/n')).toBe('g');
+    expect(ids('a>g/k b>g G:g')).toBe('g');
+    expect(ids('a>h/k G:h>g b>g G:g')).toBe('h b');
     // Uvnitř neprůchozí skupiny se nic nerozvíjí (dělí se jen úroveň, kde skupina leží).
     expect(ids('a>h G:h>g G:g/o')).toBe('g');
   });
