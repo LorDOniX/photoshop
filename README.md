@@ -36,7 +36,7 @@ mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic ned
 | Přechod: úhel po 45° / zrušit tažení | Shift / Esc |
 | Text: bodový / odstavcový / upravit / potvrdit / zrušit | T + klik do plátna / T + tažení rámečku / klik na text, Enter na aktivní textové vrstvě / `Ctrl+Enter` nebo klik mimo / Esc |
 | Obdélníkový/eliptický výběr / Laso / Kouzelná hůlka, Rychlý výběr | M / L / W (skupinu rozbalí pravé tlačítko na ikoně) |
-| Oříznutí (Enter = oříznout, Esc = zrušit) | C |
+| Oříznutí, Perspektivní oříznutí (Enter = oříznout, Esc = zrušit) | C |
 | Řez, Výběr řezu (ve skupině s Oříznutím) / smazat vybraný řez / posun po pixelech | C / Delete / šipky (Shift = 10 px) |
 | Režim výběru | Shift = přidat, Alt = odečíst, Shift+Alt = průnik |
 | Posun vybraných pixelů / duplikát / po pixelech | Přesun + tažení ve výběru / Alt + tažení / šipky (Shift = 10 px) |
@@ -44,6 +44,8 @@ mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic ned
 | Posun obrysu výběru | tažení uvnitř výběru nástrojem výběru, šipky |
 | Upřesnit okraj | `Ctrl+Alt+R` |
 | Volná transformace (Shift = poměr / po 15°, Alt = od středu) | `Ctrl+Alt+T`, Enter / Esc |
+| Při volné transformaci: zkreslit / zkosit (strana) / perspektiva (roh) | Ctrl / Ctrl+Shift / Ctrl+Shift+Alt + tažení úchytu |
+| Transformovat znovu | `Ctrl+Shift+T` (v Chromu ji může zabrat prohlížeč – pak Úpravy → Transformovat → Znovu) |
 | Velikost obrazu / Velikost plátna / Ořezat | `Ctrl+Alt+I` / `Ctrl+Alt+C` / `Ctrl+.` |
 | Úrovně / Křivky / Odstín/sytost / Vyvážení barev / Černobílý | `Ctrl+L` / `Ctrl+M` / `Ctrl+U` / `Ctrl+B` / `Ctrl+Alt+Shift+B` |
 | Invertovat / Odbarvit | `Ctrl+I` / `Ctrl+Shift+U` |
@@ -360,6 +362,21 @@ kolečko nad náhledem přibližuje. Dole je zvětšení v procentech (Enter = p
 **Narovnání v Oříznutí:** tlačítko *Narovnat* v liště nástroje Oříznutí, pak natáhnout čáru podél horizontu (nebo svislé
 hrany). Obraz se otočí (krok historie) a rámeček oříznutí se nastaví na největší obdélník bez průhledných rohů – jde ho
 ještě upravit, Enter ořízne. Další čára otočení nahradí (neotáčí se dvakrát), Esc otočení vrátí.
+
+**Zkosit, zkreslit, perspektiva** (Úpravy → Transformovat, nebo volba *Režim* v liště během volné transformace):
+*Zkosit* – strana klouže podél sebe, roh podél sousední strany; *Zkreslit* – rohy se posouvají volně, strana posune oba
+své rohy; *Perspektiva* – tažení rohu posune zrcadlově i sousední roh (lichoběžník). Alt = souměrně (protější strana /
+roh opačně). Ve volné transformaci stačí držet Ctrl (zkreslit), Ctrl+Shift na straně (zkosit), Ctrl+Alt (souměrně)
+nebo Ctrl+Shift+Alt na rohu (perspektiva). Zkreslený rámeček jde dál posouvat, otáčet a zvětšovat; výsledek se
+převzorkuje projektivně (během tažení rychlý náhled, po puštění plná kvalita). Platí pro vrstvu, vybrané pixely i pro
+Výběr → Transformovat výběr. **Transformovat znovu** (`Ctrl+Shift+T`) zopakuje poslední potvrzenou transformaci
+(i otočení o 90° a převrácení) na aktivní vrstvě nebo výběru.
+
+**Perspektivní oříznutí** (ve skupině s Oříznutím, C): tažením se natáhne obdélník, nebo se čtyřmi kliknutími zadají
+rohy; rohy pak jdou posouvat nezávisle (strany posouvají dva rohy, tažení uvnitř celý čtyřúhelník). Čtyřúhelník se
+přiloží na plochu, která má být obdélníková (fasáda, papír, obraz na zdi) – Enter ji narovná a ořízne celý dokument
+(všechny vrstvy, masky, alfa kanály). Š / V v liště = velikost výsledku v px, prázdné = podle delších stran
+čtyřúhelníku; mřížka v perspektivě jde vypnout. Výběr, vodítka a řezy se při oříznutí zruší.
 
 **Řezy** (nástroje Řez a Výběr řezu ve skupině s Oříznutím, C): *Řez* tažením vytvoří uživatelský řez (Shift = čtverec;
 styl *Pevný poměr* / *Pevná velikost* s Š a V – pevná velikost se umístí klikem), *Řezy z vodítek* nahradí řezy mřížkou

@@ -3,7 +3,8 @@ import { flipGuides, offsetGuides, rotateGuides, scaleGuides } from './guides';
 import type { DocState, ImageDocument, LayerState } from './ImageDocument';
 import { straightenCropSize } from './measure';
 import { flipSlices, offsetSlices, rotateSlices, scaleSlices } from './slices';
-import { transformLayerState } from './transform/render';
+import { transformLayerState, warpCanvas } from './transform/render';
+import { multiply, polygonArea, project, quadToQuad, rectToQuad, type Quad } from './transform/perspective';
 import { maskToCanvas, rasterizeMask } from './selection/raster';
 import type { SelectionMask } from './selection/SelectionMask';
 import type { Bounds } from './selection/SelectionMask';
@@ -265,6 +266,52 @@ export function rotateDocumentBy(doc: ImageDocument, angle: number, crop: boolea
           ctx.drawImage(src, -W / 2, -H / 2);
         }),
   };
+}
+
+/**
+ * Perspektivní oříznutí: čtyřúhelník `quad` (rohy v dokumentu: vlevo nahoře, vpravo nahoře, vpravo dole, vlevo dole)
+ * se narovná na obdélník `width × height` – všechny vrstvy, masky i alfa kanály se převzorkují projektivně a pixely
+ * mimo čtyřúhelník se odstraní. Výběr, vodítka a řezy se zruší (jejich poloha po zkreslení nedává smysl).
+ */
+export function perspectiveCropDocument(doc: ImageDocument, quad: Quad, width: number, height: number): DocState {
+  const toDoc = rectToQuad(width, height, quad);
+  const toCrop = quadToQuad(quad, [
+    { x: 0, y: 0 },
+    { x: width, y: 0 },
+    { x: width, y: height },
+    { x: 0, y: height },
+  ]);
+  // Silně zmenšovaný obsah se nejdřív zmenší (méně „zubů“ než převzorkování z plného rozlišení).
+  const scale = Math.sqrt((width * height) / Math.max(1, polygonArea(quad)));
+  const downscale = scale < 0.5 ? scale * 2 : 1;
+  const all = { x: 0, y: 0, width, height };
+  const warp = (s: LayerState): LayerState => {
+    const w = s.canvas.width;
+    const h = s.canvas.height;
+    // Výsledek jen v ohraničení vrstvy po zobrazení (pokud vrstva nepřesahuje „horizont“ perspektivy).
+    let r = all;
+    const pts = [
+      [s.x, s.y],
+      [s.x + w, s.y],
+      [s.x + w, s.y + h],
+      [s.x, s.y + h],
+    ];
+    const ws = pts.map(([x, y]) => toCrop[6] * x + toCrop[7] * y + toCrop[8]);
+    if (ws.every((v) => v > 1e-9)) {
+      const p = pts.map(([x, y]) => project(toCrop, x, y));
+      const x0 = Math.max(0, Math.floor(Math.min(...p.map((q) => q.x))));
+      const y0 = Math.max(0, Math.floor(Math.min(...p.map((q) => q.y))));
+      const x1 = Math.min(width, Math.ceil(Math.max(...p.map((q) => q.x))));
+      const y1 = Math.min(height, Math.ceil(Math.max(...p.map((q) => q.y))));
+      if (x1 <= x0 || y1 <= y0) return { canvas: createCanvas(1, 1), mask: s.mask && createCanvas(1, 1), x: 0, y: 0 };
+      r = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+    }
+    const toLayer = multiply([1, 0, -s.x, 0, 1, -s.y, 0, 0, 1], toDoc);
+    const canvas = warpCanvas(s.canvas, toLayer, r, downscale);
+    const mask = s.mask && warpCanvas(s.mask, toLayer, r, downscale);
+    return { canvas, mask, x: r.x, y: r.y };
+  };
+  return { width, height, selection: null, guides: [], slices: [], layers: mapLayers(doc, warp) };
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;

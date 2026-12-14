@@ -1,7 +1,12 @@
+import { isConvexQuad, pointInPolygon, type Quad } from './perspective';
+
 /*
  * Volná transformace: obdélník zdroje (sw × sh) se vykreslí se středem (cx, cy), velikostí w × h,
- * otočením `angle` (radiány) a případným převrácením. Geometrie je čistá (bez DOM) a testovatelná.
+ * otočením `angle` (radiány) a případným převrácením. Zkosení, zkreslení a perspektiva přidají `quad` – rohy
+ * rámečku posunuté nezávisle (pak se kreslí projektivně). Geometrie je čistá (bez DOM) a testovatelná.
  */
+
+export type { Quad } from './perspective';
 
 export interface Transform {
   cx: number;
@@ -11,6 +16,12 @@ export interface Transform {
   angle: number;
   flipX: boolean;
   flipY: boolean;
+  /**
+   * Rohy rámečku v dokumentu (pořadí jako `corners`: vlevo nahoře, vpravo nahoře, vpravo dole, vlevo dole – podle
+   * rámečku, ne zdroje; převrácení dál platí). Když chybí, rohy plynou z cx, cy, w, h a angle. S `quad` zůstává
+   * (cx, cy) středem otáčení a w, h, angle „jmenovité“ hodnoty pro pole v liště.
+   */
+  quad?: Quad;
 }
 
 export interface Point {
@@ -41,6 +52,10 @@ export function docToLocal(t: Transform, p: Point): Point {
 
 /** Rohy v pořadí: vlevo nahoře, vpravo nahoře, vpravo dole, vlevo dole. */
 export function corners(t: Transform): Point[] {
+  return t.quad ? [...t.quad] : affineCorners(t);
+}
+
+function affineCorners(t: Transform): Quad {
   const hw = t.w / 2;
   const hh = t.h / 2;
   return [
@@ -48,7 +63,7 @@ export function corners(t: Transform): Point[] {
     { x: hw, y: -hh },
     { x: hw, y: hh },
     { x: -hw, y: hh },
-  ].map((p) => localToDoc(t, p));
+  ].map((p) => localToDoc(t, p)) as Quad;
 }
 
 /** Ohraničující obdélník (osově zarovnaný) v celých pixelech. */
@@ -83,15 +98,150 @@ export const HANDLES: Handle[] = [
   { hx: -1, hy: 0 },
 ];
 
-export function handlePosition(t: Transform, h: Handle): Point {
-  return localToDoc(t, { x: (h.hx * t.w) / 2, y: (h.hy * t.h) / 2 });
+/** Index rohu rámečku (pořadí `corners`) pro směr úchytu. */
+export function cornerIndex(hx: number, hy: number): number {
+  return hy < 0 ? (hx < 0 ? 0 : 1) : hx < 0 ? 3 : 2;
 }
+
+/** Rohy, které úchyt posouvá (roh = 1, strana = 2). */
+function handleCorners(h: Handle): number[] {
+  if (h.hx && h.hy) return [cornerIndex(h.hx, h.hy)];
+  if (h.hx) return [cornerIndex(h.hx, -1), cornerIndex(h.hx, 1)];
+  return [cornerIndex(-1, h.hy), cornerIndex(1, h.hy)];
+}
+
+export function handlePosition(t: Transform, h: Handle): Point {
+  if (!t.quad) return localToDoc(t, { x: (h.hx * t.w) / 2, y: (h.hy * t.h) / 2 });
+  const idx = handleCorners(h);
+  return {
+    x: idx.reduce((s, i) => s + t.quad![i].x, 0) / idx.length,
+    y: idx.reduce((s, i) => s + t.quad![i].y, 0) / idx.length,
+  };
+}
+
+/** Rohy zdroje (vlevo nahoře, vpravo nahoře, vpravo dole, vlevo dole zdrojového obrázku) v dokumentu – s převrácením. */
+export function sourceQuad(t: Transform): Quad {
+  const c = corners(t);
+  const fx = t.flipX ? -1 : 1;
+  const fy = t.flipY ? -1 : 1;
+  return [c[cornerIndex(-fx, -fy)], c[cornerIndex(fx, -fy)], c[cornerIndex(fx, fy)], c[cornerIndex(-fx, fy)]];
+}
+
+/** Transformace je obecný čtyřúhelník (ne jen otočení a změna velikosti)? */
+export function isDistorted(t: Transform): boolean {
+  return !!t.quad;
+}
+
+/** Stejná transformace (pro zjištění, jestli se něco změnilo). */
+export function sameTransform(a: Transform, b: Transform): boolean {
+  if (a.flipX !== b.flipX || a.flipY !== b.flipY) return false;
+  if (!a.quad && !b.quad) return a.cx === b.cx && a.cy === b.cy && a.w === b.w && a.h === b.h && a.angle === b.angle;
+  const ca = corners(a);
+  const cb = corners(b);
+  return ca.every((p, i) => Math.abs(p.x - cb[i].x) < 1e-9 && Math.abs(p.y - cb[i].y) < 1e-9);
+}
+
+/** Posun o (dx, dy). */
+export function moveTransform(t: Transform, dx: number, dy: number): Transform {
+  const quad = t.quad && (t.quad.map((p) => ({ x: p.x + dx, y: p.y + dy })) as Quad);
+  return { ...t, cx: t.cx + dx, cy: t.cy + dy, quad };
+}
+
+/** Změna měřítka kolem bodu `anchor` v osách rámečku (otočených o `angle`). */
+export function scaleTransform(t: Transform, anchor: Point, sx: number, sy: number): Transform {
+  const map = (p: Point) => {
+    const v = rotate({ x: p.x - anchor.x, y: p.y - anchor.y }, -t.angle);
+    const r = rotate({ x: v.x * sx, y: v.y * sy }, t.angle);
+    return { x: anchor.x + r.x, y: anchor.y + r.y };
+  };
+  const c = map({ x: t.cx, y: t.cy });
+  const quad = t.quad && (t.quad.map(map) as Quad);
+  return { ...t, cx: c.x, cy: c.y, w: Math.max(1, t.w * sx), h: Math.max(1, t.h * sy), quad };
+}
+
+/** Otočení na úhel `angle` kolem středu (cx, cy). */
+export function rotateTransformTo(t: Transform, angle: number): Transform {
+  if (!t.quad) return { ...t, angle };
+  const d = angle - t.angle;
+  const quad = t.quad.map((p) => {
+    const r = rotate({ x: p.x - t.cx, y: p.y - t.cy }, d);
+    return { x: t.cx + r.x, y: t.cy + r.y };
+  }) as Quad;
+  return { ...t, angle, quad };
+}
+
+/** Převede transformaci na čtyřúhelník (pro zkosení / zkreslení / perspektivu). */
+export function toQuad(t: Transform): Transform {
+  return t.quad ? t : { ...t, quad: affineCorners(t) };
+}
+
+/** Druh tažení úchytu mimo změnu velikosti. */
+export type DistortMode = 'skew' | 'distort' | 'perspective';
+
+const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
+const unit = (v: Point): Point => {
+  const l = Math.hypot(v.x, v.y) || 1;
+  return { x: v.x / l, y: v.y / l };
+};
+const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+
+/**
+ * Tažení úchytu při zkosení / zkreslení / perspektivě (posun ukazatele `delta` od začátku tažení):
+ * - zkreslit: roh se posouvá volně, strana posune oba své rohy (`symmetric` = protější roh / strana opačně);
+ * - zkosit: strana klouže podél sebe, roh podél sousední strany, podél které se táhne víc;
+ * - perspektiva: roh podél sousední strany a sousední roh na ní zrcadlově (lichoběžník), strana = zkosení.
+ * Výsledek, který by nebyl konvexní čtyřúhelník, se zahodí (vrátí se výchozí stav).
+ */
+export function dragDistort(start: Transform, h: Handle, delta: Point, mode: DistortMode, symmetric: boolean): Transform {
+  const base = toQuad(start);
+  const q = base.quad!.map((p) => ({ ...p })) as Quad;
+  const add = (i: number, v: Point, k = 1) => {
+    q[i] = { x: q[i].x + v.x * k, y: q[i].y + v.y * k };
+  };
+  const along = (dir: Point) => {
+    const u = unit(dir);
+    const d = dot(delta, u);
+    return { x: u.x * d, y: u.y * d };
+  };
+  const idx = handleCorners(h);
+  if (idx.length === 2) {
+    // Strana: zkreslit = volně, jinak podél strany (zkosení).
+    const move = mode === 'distort' ? delta : along(sub(base.quad![idx[1]], base.quad![idx[0]]));
+    idx.forEach((i) => add(i, move));
+    if (symmetric) handleCorners({ hx: -h.hx as Handle['hx'], hy: -h.hy as Handle['hy'] }).forEach((i) => add(i, move, -1));
+  } else {
+    const i = idx[0];
+    const opposite = cornerIndex(-h.hx, -h.hy);
+    if (mode === 'distort') {
+      add(i, delta);
+      if (symmetric) add(opposite, delta, -1);
+    } else {
+      // Sousední roh vodorovně (stejné hy) a svisle (stejné hx); vybere se strana, podél které se táhne víc.
+      const nh = cornerIndex(-h.hx, h.hy);
+      const nv = cornerIndex(h.hx, -h.hy);
+      const eh = unit(sub(base.quad![nh], base.quad![i]));
+      const ev = unit(sub(base.quad![nv], base.quad![i]));
+      const useH = Math.abs(dot(delta, eh)) >= Math.abs(dot(delta, ev));
+      const n = useH ? nh : nv;
+      const move = along(useH ? eh : ev);
+      add(i, move);
+      if (mode === 'perspective') add(n, move, -1);
+      else if (symmetric) add(opposite, move, -1);
+    }
+  }
+  if (!isConvexQuad(q)) return start;
+  const cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4;
+  const cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
+  return { ...base, cx, cy, quad: q };
+}
+
 
 /**
  * Tažení úchytu: protější úchyt zůstává na místě. `keepRatio` (Shift u rohů) zachová poměr stran,
  * `fromCenter` (Alt) mění velikost symetricky kolem středu.
  */
 export function dragHandle(start: Transform, h: Handle, p: Point, keepRatio: boolean, fromCenter: boolean): Transform {
+  if (start.quad) return dragHandleQuad(start, h, p, keepRatio, fromCenter);
   const anchorLocal = fromCenter ? { x: 0, y: 0 } : { x: (-h.hx * start.w) / 2, y: (-h.hy * start.h) / 2 };
   const anchor = localToDoc(start, anchorLocal);
   const v = rotate({ x: p.x - anchor.x, y: p.y - anchor.y }, -start.angle);
@@ -108,6 +258,18 @@ export function dragHandle(start: Transform, h: Handle, p: Point, keepRatio: boo
   return { ...start, cx: c.x, cy: c.y, w, h: hh };
 }
 
+/** Změna velikosti zkresleného rámečku: měřítko v osách rámečku od protějšího úchytu (Alt = od středu). */
+function dragHandleQuad(start: Transform, h: Handle, p: Point, keepRatio: boolean, fromCenter: boolean): Transform {
+  const anchor = fromCenter ? { x: start.cx, y: start.cy } : handlePosition(start, { hx: -h.hx as Handle['hx'], hy: -h.hy as Handle['hy'] });
+  const a = rotate(sub(handlePosition(start, h), anchor), -start.angle);
+  const b = rotate(sub(p, anchor), -start.angle);
+  const ratio = (from: number, to: number) => (Math.abs(from) < 1e-6 ? 1 : Math.max(0.01, to / from));
+  let sx = h.hx ? ratio(a.x, b.x) : 1;
+  let sy = h.hy ? ratio(a.y, b.y) : 1;
+  if (keepRatio && h.hx && h.hy) sx = sy = Math.max(sx, sy);
+  return scaleTransform(start, anchor, sx, sy);
+}
+
 /** Otočení tažením kolem středu (Shift = po 15°). */
 export function dragRotate(start: Transform, from: Point, to: Point, snap: boolean): Transform {
   const a0 = Math.atan2(from.y - start.cy, from.x - start.cx);
@@ -117,11 +279,12 @@ export function dragRotate(start: Transform, from: Point, to: Point, snap: boole
     const step = Math.PI / 12;
     angle = Math.round(angle / step) * step;
   }
-  return { ...start, angle };
+  return rotateTransformTo(start, angle);
 }
 
 /** Je bod uvnitř transformovaného obdélníku? */
 export function containsPoint(t: Transform, p: Point): boolean {
+  if (t.quad) return pointInPolygon(t.quad, p);
   const l = docToLocal(t, p);
   return Math.abs(l.x) <= t.w / 2 && Math.abs(l.y) <= t.h / 2;
 }

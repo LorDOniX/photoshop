@@ -19,6 +19,7 @@ import { MagicEraserTool } from './tools/MagicEraserTool';
 import { GradientTool } from './tools/GradientTool';
 import { TextTool } from './tools/TextTool';
 import { TransformTool } from './tools/TransformTool';
+import { PerspectiveCropTool } from './tools/PerspectiveCropTool';
 import { MoveTool } from './tools/MoveTool';
 import { HandTool, ZoomTool } from './tools/NavigationTools';
 import { createPlaceholderTools } from './tools/PlaceholderTools';
@@ -110,6 +111,7 @@ editor.tools.register(
   textTool,
   new HandTool(editor),
   new CropTool(editor),
+  new PerspectiveCropTool(editor),
   new SliceTool(editor, sliceSelectTool),
   sliceSelectTool,
   new TransformTool(editor),

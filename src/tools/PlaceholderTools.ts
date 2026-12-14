@@ -18,7 +18,6 @@ import {
   Spline,
   Square,
   SquareDashedMousePointer,
-  Triangle,
   Type,
   X,
   Check,
@@ -26,7 +25,7 @@ import {
 import { checkbox, iconButton, segmented, selectField, separator, SliderField, textButton, textField } from '../ui/controls';
 import { h } from '../ui/dom';
 import type { IconNode } from '../ui/icons';
-import { ratioFields, selectionModes, sizeFields, slider } from './optionParts';
+import { ratioFields, selectionModes, slider } from './optionParts';
 import type { Tool, ToolOptionsUI } from './Tool';
 
 /** Nástroj, který je zatím jen připravený v UI – dá se vybrat a zobrazí volby, ale nic nedělá. */
@@ -114,7 +113,6 @@ export function createPlaceholderTools(): Tool[] {
   return [
     t('artboard', 'Kreslicí plátno', Frame, 'V', () => [textButton('Přidat plátno')]),
     t('object-select', 'Výběr objektu', SquareDashedMousePointer, 'W', () => [selectionModes(), separator(), selectField('Režim:', ['Obdélník', 'Laso'])]),
-    t('crop-perspective', 'Perspektivní oříznutí', Triangle, 'C', () => [...sizeFields(), iconButton(X, 'Zrušit'), iconButton(Check, 'Potvrdit')]),
     t('text-vertical', 'Svislý text', Type, 'T', textOptions),
     t('pen', 'Pero', PenTool, 'P', penOptions),
     t('pen-free', 'Volné pero', PenLine, 'P', penOptions),

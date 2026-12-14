@@ -59,6 +59,8 @@ export function registerActions(editor: Editor, app: AppContext): void {
   /** Aktivní vrstva s pixely (ne skupina). */
   const hasPixelLayer = () => !!editor.doc.activeLayer && !editor.doc.activeLayer.isGroup;
   const transformTool = () => editor.tools.get('transform') as TransformTool | undefined;
+  /** Zkosit / Zkreslit / Perspektiva: vrstva s pixely, nebo rozpracovaná transformace (jen přepne režim). */
+  const canTransformMode = () => hasPixelLayer() || !!transformTool()?.active;
   let refine = { smooth: 0, feather: 0, shift: 0 };
   let stroke: { width: number; position: StrokePosition; opacity: number } = { width: 3, position: 'center', opacity: 100 };
   /** Poslední volby Obraz → Transformovat → Libovolně…. */
@@ -539,6 +541,16 @@ export function registerActions(editor: Editor, app: AppContext): void {
       run: () => void transformTool()?.begin(true),
       isEnabled: hasSelection,
     },
+    {
+      id: 'edit.transformAgain',
+      label: 'Znovu',
+      shortcuts: ['Ctrl+Shift+T'],
+      run: () => void editor.transformAgain(),
+      isEnabled: () => !!editor.lastTransform && (editor.lastTransform.selectionOnly ? hasSelection() : hasPixelLayer()),
+    },
+    { id: 'transform.skew', label: 'Zkosit', run: () => void transformTool()?.begin(false, 'skew'), isEnabled: canTransformMode },
+    { id: 'transform.distort', label: 'Zkreslit', run: () => void transformTool()?.begin(false, 'distort'), isEnabled: canTransformMode },
+    { id: 'transform.perspective', label: 'Perspektiva', run: () => void transformTool()?.begin(false, 'perspective'), isEnabled: canTransformMode },
     { id: 'transform.cw', label: 'Otočit o 90° ↻', run: () => editor.transformQuick('cw'), isEnabled: hasPixelLayer },
     { id: 'transform.ccw', label: 'Otočit o 90° ↺', run: () => editor.transformQuick('ccw'), isEnabled: hasPixelLayer },
     { id: 'transform.180', label: 'Otočit o 180°', run: () => editor.transformQuick('180'), isEnabled: hasPixelLayer },

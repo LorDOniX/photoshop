@@ -18,8 +18,9 @@ import { Emitter } from './Emitter';
 import { History, type Command } from './History';
 import { captureLayer, createBlankDocument, type DocChange, type DocState, type ImageDocument, type LayerState } from './ImageDocument';
 import { anchoredPosition, positionForClick, refitMask, renderText, type TextData } from './text';
-import { cropDocument, flipDocument, resizeCanvas, resizeImage, revealAllBounds, rotateDocument, rotateDocumentBy, trimBounds } from './imageOps';
-import type { Transform } from './transform/geometry';
+import { cropDocument, flipDocument, perspectiveCropDocument, resizeCanvas, resizeImage, revealAllBounds, rotateDocument, rotateDocumentBy, trimBounds } from './imageOps';
+import { corners, type Transform } from './transform/geometry';
+import { project, type Mat3, type Quad } from './transform/perspective';
 import { TransformSession } from './transform/session';
 import { Layer, type LayerProps, type LockKind } from './Layer';
 import { restoreAlpha } from './paint/alpha';
@@ -1242,6 +1243,12 @@ export class Editor extends Emitter<EditorEvents> {
     this.applyDocState(cropDocument(this.doc, rect, deletePixels), 'Oříznout');
   }
 
+  /** Perspektivní oříznutí: čtyřúhelník (rohy v dokumentu) se narovná na obdélník width × height. */
+  perspectiveCrop(quad: Quad, width: number, height: number): void {
+    if (width < 1 || height < 1) return;
+    this.applyDocState(perspectiveCropDocument(this.doc, quad, width, height), 'Perspektivní oříznutí');
+  }
+
   trim(basis: 'transparent' | 'topLeft' | 'bottomRight'): boolean {
     const b = trimBounds(this.doc, basis);
     if (!b || (b.width === this.doc.width && b.height === this.doc.height)) return false;
@@ -1270,7 +1277,36 @@ export class Editor extends Emitter<EditorEvents> {
     };
     const [patch, label] = changes[kind];
     session.apply({ ...t, ...patch });
-    session.commit(label);
+    if (session.commit(label)) this.rememberTransform(session);
+  }
+
+  /** Poslední potvrzená transformace (homografie v souřadnicích dokumentu) pro Úpravy → Transformovat → Znovu. */
+  lastTransform: { matrix: Mat3; selectionOnly: boolean } | null = null;
+
+  rememberTransform(session: TransformSession): void {
+    this.lastTransform = { matrix: session.matrix, selectionOnly: session.mode === 'selection' };
+  }
+
+  /**
+   * Transformovat znovu (Ctrl+Shift+T): stejná transformace (posun, měřítko, otočení, zkreslení…) na aktivní vrstvu
+   * nebo vybrané pixely; po Transformovat výběr na obrys výběru.
+   */
+  transformAgain(): boolean {
+    const last = this.lastTransform;
+    if (!last) return false;
+    const session = TransformSession.start(this, last.selectionOnly);
+    if (!session) return false;
+    const m = last.matrix;
+    const box = corners(session.initial);
+    // Rohy nového (většího) rámečku nesmí přejít přes „horizont“ perspektivy.
+    const w = box.map((p) => m[6] * p.x + m[7] * p.y + m[8]);
+    if (!w.every((v) => v > 1e-9)) {
+      session.cancel();
+      return false;
+    }
+    const quad = box.map((p) => project(m, p.x, p.y)) as Transform['quad'];
+    session.apply({ ...session.initial, quad });
+    return session.commit('Transformovat znovu');
   }
 
   // ---- úpravy pixelů (omezené výběrem) ----

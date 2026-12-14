@@ -5,7 +5,7 @@ vezme se první nehotová fáze (pořadí jde na požádání změnit), po dokon
 podrobný popis implementace se jako dosud zapíše do [navrh.md](./navrh.md) a nové zjištění (chybějící věc,
 omezení) se doplní do příslušné kategorie i fáze.
 
-Hotové fáze 0.1–0.38 popisuje [navrh.md](./navrh.md). Původní zadání ([prace.md](./prace.md)) je splněné;
+Hotové fáze 0.1–0.39 popisuje [navrh.md](./navrh.md). Původní zadání ([prace.md](./prace.md)) je splněné;
 zbytek je rozšíření směrem k Photoshopu / Photopea.
 
 Zdroj soupisu (stav po verzi 0.35):
@@ -26,7 +26,7 @@ Velikost: **S** do ~500 řádků, **M** ~500–1500, **L** nad 1500 (podle zkuš
 | ✅ 0.36 | Drobnosti a připravené ovládání (guma, přesun, vzorník, snímky historie, štítky vrstev…) | M | – |
 | ✅ 0.37 | Chybějící režimy prolnutí, Možnosti prolnutí | M–L | – |
 | ✅ 0.38 | Kanály, alfa kanály, uložení / načtení výběru, rychlá maska | L | – |
-| 0.39 | Transformace: zkosit, zkreslit, perspektiva; perspektivní oříznutí | M | – |
+| ✅ 0.39 | Transformace: zkosit, zkreslit, perspektiva; perspektivní oříznutí | M | – |
 | 0.40 | Deformace (warp) | M | 0.39 |
 | 0.41 | Cesty a pero, panel Cesty | L | – |
 | 0.42 | Tvary a tvarové vrstvy, vlastní tvary | L | 0.41 |
@@ -101,12 +101,14 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 - Výběr → *Předmět* a nástroj *Výběr objektu* (W): automatické vybrání hlavního objektu. Bez modelu jen heuristika
   (GrabCut / hrany); kvalitní varianta potřebuje segmentační model ve workeru (ONNX / WebGPU) – rozhodnout v 0.53.
 
-### D. Transformace → 0.39, 0.40
-- Úpravy → Transformovat → *Zkosit*, *Zkreslit*, *Perspektiva* (volná transformace s jiným chováním úchytů,
-  projektivní převzorkování; Ctrl při volné transformaci = zkreslit).
+### D. Transformace → ✅ 0.39, 0.40
+*Zkosit, Zkreslit, Perspektiva, Transformovat znovu a Perspektivní oříznutí hotovo ve verzi 0.39.* Zbývá:
 - *Deformace* (warp): mřížka s úchyty bézierových křivek, předvolby (oblouk, vlajka, vlna, ryba…), i pro výběr.
-- Nástroj *Perspektivní oříznutí* (C).
-- *mimo UI:* Transformovat znovu (Ctrl+Shift+T), transformace s referenčním bodem zadaným čísly.
+- Zjištěno v 0.39: referenční bod transformace (posunutí středu otáčení tažením / mřížkou 3 × 3 v liště), pole
+  zkosení V / H ve stupních; kontextové menu plátna během transformace (přepnutí režimu, otočit / převrátit);
+  transformace propojených a více vybraných vrstev najednou (teď jen aktivní vrstva); ořez průhledných okrajů
+  plátna vrstvy po transformaci; projektivní převzorkování ve workeru (velké vrstvy – náhled je nejbližší soused
+  v hlavním vlákně); perspektivní oříznutí zachovává výběr / vodítka jen zrušením.
 
 ### E. Vektory → 0.41–0.44
 - Datový model cest (podcesty, kotevní body s úchyty, uzavření), pracovní a uložené cesty.
@@ -190,7 +192,8 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 - Nástroj *Otočení zobrazení* (R).
 
 ### O. Výkon → 0.58, 0.59
-- Rychlý výběr ve workeru; úpravy obrazu po pruzích ve více workerech; retušování ve workeru.
+- Rychlý výběr ve workeru; úpravy obrazu po pruzích ve více workerech; retušování ve workeru; projektivní
+  převzorkování (0.39) ve workeru.
 - Předskládání izolovaných skupin (krytí, režim, maska) v mezipaměti složení.
 - Renderer ve WebGL (Další → *Použít WebGL*).
 
@@ -228,15 +231,17 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 - [x] Uložit / Načíst výběr (dialog s cílovým kanálem a operací).
 - [x] Rychlá maska (Q, ikona v nástrojích): překryv, úpravy nástroji a filtry, převod zpět na výběr, volby barvy a krytí.
 
-### 0.39 – Zkosit, zkreslit, perspektiva; perspektivní oříznutí (M)
-- [ ] Projektivní transformace pixelů (homografie, převzorkování), náhled během tažení.
-- [ ] Úpravy → Transformovat → Zkosit / Zkreslit / Perspektiva; Ctrl / Ctrl+Shift+Alt při volné transformaci.
-- [ ] Transformovat znovu (Ctrl+Shift+T).
-- [ ] Nástroj Perspektivní oříznutí (čtyři rohy → obdélník).
+### ✅ 0.39 – Zkosit, zkreslit, perspektiva; perspektivní oříznutí (M)
+- [x] Projektivní transformace pixelů (homografie, převzorkování), náhled během tažení.
+- [x] Úpravy → Transformovat → Zkosit / Zkreslit / Perspektiva; Ctrl / Ctrl+Shift+Alt při volné transformaci.
+- [x] Transformovat znovu (Ctrl+Shift+T).
+- [x] Nástroj Perspektivní oříznutí (čtyři rohy → obdélník).
 
 ### 0.40 – Deformace (M)
 - [ ] Mřížka 4 × 4 bodů (bézierová plocha), tažení bodů a úchytů, předvolby tvarů s ohybem.
 - [ ] Deformace vrstvy i výběru; PSD (warp) aspoň pro import.
+- [ ] Transformace – dokončení (zjištěno v 0.39): referenční bod (tažení středu, mřížka 3 × 3), zkosení ve stupních
+      v liště, kontextové menu během transformace, transformace propojených / více vybraných vrstev.
 
 ### 0.41 – Cesty a pero (L)
 - [ ] Model cest (kotevní body, úchyty, podcesty, uzavření), vykreslení a zásah.
@@ -330,6 +335,7 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 
 ### 0.58 – Výkon I (M)
 - [ ] Rychlý výběr ve workeru, úpravy obrazu po pruzích ve více workerech, retušování ve workeru.
+- [ ] Projektivní převzorkování (perspektiva, zkreslení, perspektivní oříznutí z 0.39) ve workeru.
 
 ### 0.59 – Výkon II (L)
 - [ ] Předskládání izolovaných skupin v mezipaměti složení.

@@ -858,6 +858,47 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   Možnosti kanálu + zpět, rychlá maska (Q, kreslení, výstup, zpět, tlačítko, Vybrané oblasti), otočení dokumentu
   s kanály, smazání + snímek, projekt a PSD tam a zpět (data, názvy, barvy, krytí).
 
+## Verze 0.39 – Zkosit, zkreslit, perspektiva; perspektivní oříznutí (hotovo)
+
+- core/transform/perspective.ts (čisté, bez DOM): homografie `squareToQuad` (Heckbert; rovnoběžník = afinní matice),
+  `rectToQuad`, `quadToQuad`, `multiply`, `invert`, `project`; `isParallelogram`, `isConvexQuad`, `polygonArea`,
+  `pointInPolygon`; `warpImage` – projektivní převzorkování po řádcích (čitatelé i jmenovatel lineární v x, stačí
+  přičítat), bilineárně s předem vynásobenou alfou (měkké okraje, mimo zdroj průhledno) nebo nejbližší soused (náhled);
+  `orderQuad` (rohy zadané klikáním v libovolném pořadí → pořadí čtyřúhelníku), `autoCropSize` (delší z protějších stran).
+- geometry.ts: `Transform.quad` – volitelné rohy rámečku (pořadí rámečku, ne zdroje; převrácení dál platí, `sourceQuad`
+  vrací rohy zdroje). Bez `quad` vše jako dřív (cx, cy, w, h, angle). S `quad` platí rohy, (cx, cy) je střed otáčení
+  a w / h / angle jmenovité hodnoty pro pole v liště. `corners`, `handlePosition` (strana = průměr dvou rohů),
+  `containsPoint` a `drawBox` / `hitTestBox` tak fungují pro oba druhy. `dragDistort(start, úchyt, posun, režim,
+  souměrně)`: zkreslit (roh volně, strana oba rohy), zkosit (strana podél sebe, roh podél sousední strany s větším
+  průmětem), perspektiva (roh podél sousední strany a sousední roh zrcadlově, strana = zkosení), Alt = protější
+  roh / strana opačně; nekonvexní výsledek se zahodí. `moveTransform`, `scaleTransform` (kolem bodu v osách rámečku),
+  `rotateTransformTo`, `dragHandle` u zkresleného rámečku = měřítko od protějšího úchytu; `sameTransform`.
+- render.ts: `renderTransformed` s `quad` → `renderQuad`: rovnoběžník (zkosení) přes `setTransform` Canvas 2D, jinak
+  `warpImage`; silně zmenšovaný zdroj se nejdřív zmenší (`drawImage` high), pixely zdroje se drží ve WeakMap (během
+  tažení se nemění). `warpCanvas` pro perspektivní oříznutí.
+- TransformSession: `apply(t, preview)` – během tažení projektivní náhled nejbližším sousedem, po puštění a před
+  zápisem do historie plná kvalita; `commit` vrací, jestli se něco změnilo; `matrix` = homografie rohů zdroje → nové
+  rohy (v souřadnicích dokumentu). Oprava: obrys výběru se při transformaci vybraných pixelů ořízne na rámeček pixelů
+  (dřív se výběr větší než vrstva „smáčkl“ do rámečku).
+- TransformTool: `begin(selectionOnly, mode)` (v rozpracované transformaci jen přepne režim), výběr *Režim* v liště
+  (Volná transformace / Zkosit / Zkreslit / Perspektiva), modifikátory jako Photoshop (Ctrl = zkreslit, Ctrl+Shift
+  strana = zkosit, Ctrl+Alt = souměrně, Ctrl+Shift+Alt roh = perspektiva), pole X / Y / Š / V / úhel fungují
+  i u zkresleného rámečku. Akce `transform.skew` / `distort` / `perspective` (Úpravy → Transformovat).
+- Transformovat znovu (`edit.transformAgain`, Ctrl+Shift+T): `Editor.lastTransform` = homografie poslední potvrzené
+  transformace (volná, zkosit…, otočit / převrátit z menu) + zda šlo o obrys výběru; zopakování zobrazí rohy nového
+  rámečku stejnou maticí (rámeček přes „horizont“ perspektivy se odmítne).
+- tools/PerspectiveCropTool.ts (náhrada atrapy): obdélník tažením nebo 4 kliknutí, úchyty rohů a stran, posun
+  uvnitř, přichytávání rohů, ztmavení okolí, mřížka v perspektivě, Š / V (prázdné = automaticky) a prohození.
+  `perspectiveCropDocument` (imageOps): všechny vrstvy, masky a alfa kanály přes `mapLayers` → `warpCanvas` do
+  obdélníku výsledku, plátno vrstvy jen v ohraničení jejího obrazu (když vrstva nepřesahuje horizont), výběr / vodítka /
+  řezy se zruší; jeden `DocStateCommand` „Perspektivní oříznutí“.
+- Testy: homografie (rohy, afinní případ, inverze, čtyřúhelník → čtyřúhelník), konvexnost, převzorkování (identita
+  bilineárně i nejbližším sousedem, měkký okraj), zkosit / zkreslit / perspektiva / souměrně / nekonvexní, posun,
+  měřítko a otočení zkresleného rámečku, převrácení, pořadí kliknutých rohů, velikost výsledku. E2e: Perspektiva
+  z menu (lichoběžník, plná kvalita po puštění, krok, zpět), Ctrl+roh = zkreslit, Esc, Zkosit, Transformovat znovu
+  (30° + 30°), zkreslení vybraných pixelů s výběrem, perspektivní oříznutí klikáním (rozměr, obsah vyplní výsledek,
+  zpět) i tažením s Š / V. Výkon: perspektiva vrstvy 2000 × 2000 px ~60 ms náhled, ~110 ms plná kvalita.
+
 ## Plán dalších verzí
 
 Úplný soupis toho, co chybí, rozdělený do fází 0.36–0.60, je v [plan.md](./plan.md) – další fáze vycházejí z něj.
