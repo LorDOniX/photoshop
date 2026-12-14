@@ -3,26 +3,18 @@ import {
   AlignLeft,
   AlignRight,
   Circle,
-  Contrast,
-  Eye,
   Frame,
-  Minus,
-  MousePointer2,
-  PenLine,
-  PenTool,
   Pentagon,
-  Plus,
   RotateCw,
   Shapes,
   Slash,
-  Spline,
   Square,
   SquareDashedMousePointer,
   Type,
   X,
   Check,
 } from 'lucide';
-import { checkbox, iconButton, segmented, selectField, separator, SliderField, textButton, textField } from '../ui/controls';
+import { iconButton, segmented, selectField, separator, SliderField, textButton, textField } from '../ui/controls';
 import { h } from '../ui/dom';
 import type { IconNode } from '../ui/icons';
 import { ratioFields, selectionModes, slider } from './optionParts';
@@ -70,25 +62,6 @@ const textOptions = () => [
 
 const shapeOps = () => selectField(null, ['Nová vrstva', 'Sjednotit', 'Odečíst', 'Průnik', 'Vyloučit', 'Sloučit']);
 
-const penOptions = () => [
-  selectField(null, ['Tvar', 'Cesta', 'Pixely'], 'Cesta'),
-  h('span', { class: 'muted' }, 'Vytvořit:'),
-  textButton('Výběr'),
-  textButton('Tvar'),
-  shapeOps(),
-  checkbox('Automaticky přidat / odebrat', true),
-];
-
-const pathSelectOptions = () => [
-  h('span', { class: 'muted' }, 'Výplň:'),
-  h('span', { class: 'color-chip' }),
-  h('span', { class: 'muted' }, 'Obrys:'),
-  h('span', { class: 'color-chip empty' }),
-  textField(null, '1 px', 44),
-  textButton('Zjednodušit'),
-  shapeOps(),
-];
-
 const shapeOptions = (extra: () => Node[] = () => []) => () => [
   selectField(null, ['Tvar', 'Cesta', 'Pixely']),
   h('span', { class: 'muted' }, 'Výplň:'),
@@ -114,14 +87,6 @@ export function createPlaceholderTools(): Tool[] {
     t('artboard', 'Kreslicí plátno', Frame, 'V', () => [textButton('Přidat plátno')]),
     t('object-select', 'Výběr objektu', SquareDashedMousePointer, 'W', () => [selectionModes(), separator(), selectField('Režim:', ['Obdélník', 'Laso'])]),
     t('text-vertical', 'Svislý text', Type, 'T', textOptions),
-    t('pen', 'Pero', PenTool, 'P', penOptions),
-    t('pen-free', 'Volné pero', PenLine, 'P', penOptions),
-    t('pen-curvature', 'Křivkové pero', Spline, 'P', penOptions),
-    t('anchor-add', 'Přidat kotevní bod', Plus, 'P'),
-    t('anchor-delete', 'Odstranit kotevní bod', Minus, 'P'),
-    t('anchor-convert', 'Převést bod', Contrast, 'P'),
-    t('path-select', 'Výběr cesty', MousePointer2, 'A', pathSelectOptions),
-    t('direct-select', 'Přímý výběr', Eye, 'A', pathSelectOptions),
     t('shape-rect', 'Obdélník', Square, 'U', shapeOptions(() => [textField('Poloměr rohu:', '0 px', 48)])),
     t('shape-ellipse', 'Elipsa', Circle, 'U', shapeOptions()),
     t('shape-line', 'Čára', Slash, 'U', shapeOptions(() => [textField('Tloušťka:', '1 px', 48)])),

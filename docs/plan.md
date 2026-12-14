@@ -5,7 +5,7 @@ vezme se první nehotová fáze (pořadí jde na požádání změnit), po dokon
 podrobný popis implementace se jako dosud zapíše do [navrh.md](./navrh.md) a nové zjištění (chybějící věc,
 omezení) se doplní do příslušné kategorie i fáze.
 
-Hotové fáze 0.1–0.40 popisuje [navrh.md](./navrh.md). Původní zadání ([prace.md](./prace.md)) je splněné;
+Hotové fáze 0.1–0.41 popisuje [navrh.md](./navrh.md). Původní zadání ([prace.md](./prace.md)) je splněné;
 zbytek je rozšíření směrem k Photoshopu / Photopea.
 
 Zdroj soupisu (stav po verzi 0.35):
@@ -28,7 +28,7 @@ Velikost: **S** do ~500 řádků, **M** ~500–1500, **L** nad 1500 (podle zkuš
 | ✅ 0.38 | Kanály, alfa kanály, uložení / načtení výběru, rychlá maska | L | – |
 | ✅ 0.39 | Transformace: zkosit, zkreslit, perspektiva; perspektivní oříznutí | M | – |
 | ✅ 0.40 | Deformace (warp) | M | 0.39 |
-| 0.41 | Cesty a pero, panel Cesty | L | – |
+| ✅ 0.41 | Cesty a pero, panel Cesty | L | – |
 | 0.42 | Tvary a tvarové vrstvy, vlastní tvary | L | 0.41 |
 | 0.43 | Vektorové masky, vektory v PSD | M | 0.41, 0.42 |
 | 0.44 | Panel Vlastnosti | M | 0.42 |
@@ -113,7 +113,16 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 - PSD: deformace se v PSD ukládá jen u inteligentních objektů a deformovaného textu – pixely běžné vrstvy ji už
   obsahují. Parametry deformace z PSD se použijí s IO (0.45) a deformací textu (0.51).
 
-### E. Vektory → 0.41–0.44
+### E. Vektory → ✅ 0.41, 0.42–0.44
+*Model cest, pero (všechny tři), kotevní nástroje, Výběr cesty a Přímý výběr, panel Cesty (pracovní a uložené cesty,
+vytvořit výběr, výběr → cesta, vyplnit / obtáhnout), historie, projekt a PSD hotovo ve verzi 0.41.* Zjištěno v 0.41:
+- Názvy cest v PSD jen ASCII (ag-psd zapisuje Pascal řetězec) – diakritika se odstraní; Photoshop ukládá i Unicode
+  název, ag-psd ho nečte → 0.43 (s vektory v PSD).
+- Výřezová cesta (Clipping path) do PSD a Možnosti panelu (velikost náhledu) chybí; přetažení cesty na ikonu Nová /
+  Smazat v panelu; víc cest najednou (Shift+klik v panelu) → 0.43.
+- Výběr cesty: zarovnání a rozmístění podcest, *Sloučit komponenty tvaru* (výpočet booleovské operace nad křivkami),
+  transformace cesty (Volná transformace cesty Ctrl+T s nástrojem cesty) → 0.42 (s tvary).
+- Obtáhnutí cesty jen štětcem / tužkou / gumou (Photoshop i razítkem, rozmazáním…); Volné pero bez režimu *Magnetické*.
 - Datový model cest (podcesty, kotevní body s úchyty, uzavření), pracovní a uložené cesty.
 - Panel Cesty (teď atrapa): *Nová cesta*, *Smazat cestu*, *Vytvořit výběr*; výběr → cesta, vyplnit / obtáhnout cestu
   štětcem; náhledy.
@@ -248,21 +257,27 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
       transformace (režimy, otočit / převrátit v rozpracované transformaci). Zkosení ve stupních a propojené vrstvy
       → 0.45.
 
-### 0.41 – Cesty a pero (L)
-- [ ] Model cest (kotevní body, úchyty, podcesty, uzavření), vykreslení a zásah.
-- [ ] Pero, Volné pero, Křivkové pero, Přidat / Odstranit / Převést bod, Výběr cesty, Přímý výběr.
-- [ ] Panel Cesty: pracovní a uložené cesty, nová, smazat, vytvořit výběr, výběr → cesta, vyplnit / obtáhnout cestu.
-- [ ] Historie, projekt, PSD (cesty dokumentu).
+### ✅ 0.41 – Cesty a pero (L)
+- [x] Model cest (kotevní body, úchyty, podcesty, uzavření, komponenty s operacemi), vykreslení a zásah.
+- [x] Pero, Volné pero, Křivkové pero, Přidat / Odstranit / Převést bod, Výběr cesty, Přímý výběr.
+- [x] Panel Cesty: pracovní a uložené cesty, nová, smazat, vytvořit výběr, výběr → cesta, vyplnit / obtáhnout cestu.
+- [x] Historie, projekt, PSD (cesty dokumentu – uložené i pracovní; názvy jen ASCII).
+- Zjištěno: transformace cesty, zarovnání a sloučení komponent → 0.42; výřezová cesta, Unicode názvy v PSD, víc
+  vybraných cest v panelu → 0.43.
 
 ### 0.42 – Tvary a tvarové vrstvy (L)
 - [ ] Obdélník (zaoblení), Elipsa, Čára (šipky), Parametrický tvar (mnohoúhelník, hvězda), Vlastní tvar
       + Definovat vlastní tvar + knihovna tvarů.
 - [ ] Tvarová vrstva: výplň barvou / přechodem / vzorkem, obrys (šířka, zarovnání, čárkování, konce, rohy).
 - [ ] Režim Tvar / Cesta / Pixely, operace s tvary, zjednodušení; rastrování tvarové vrstvy.
+- [ ] Zjištěno v 0.41: transformace cesty (Volná transformace s nástrojem cesty), zarovnání / rozmístění podcest,
+      Sloučit komponenty tvaru (booleovské operace nad křivkami) – v liště Výběru cesty.
 
 ### 0.43 – Vektorové masky a vektory v PSD (M)
 - [ ] Vrstva → Vektorová maska (přidat, z cesty, smazat, zapnout / vypnout), skládání s rastrovou maskou.
 - [ ] PSD: tvarové vrstvy, vektorové masky, vektorový tah – čtení i zápis.
+- [ ] Zjištěno v 0.41: Unicode názvy cest v PSD (ag-psd zapisuje jen ASCII), výřezová cesta (Clipping path), víc
+      vybraných cest v panelu Cesty a přetažení cesty na ikonu Nová / Smazat.
 
 ### 0.44 – Panel Vlastnosti (M)
 - [ ] Vrstva (rozměry, poloha), živý tvar (rozměry, rohy), maska (hustota, prolnutí, upřesnit, invertovat),

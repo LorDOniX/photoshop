@@ -941,6 +941,57 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   + otočení, kontextové menu (převrácení v rozpracované transformaci, přepnutí na Deformaci, jeden krok), deformace
   výběru. Výkon (2000 × 2000 px): náhled ~65 ms, plná kvalita ~280 ms (jen po puštění).
 
-## Plán dalších verzí
+## Verze 0.41 – Cesty a pero, panel Cesty (hotovo)
+
+- core/paths/path.ts (čisté, bez DOM): `PathPoint` (kotva, vstupní / výstupní úchyt, `smooth`, `auto` = úchyty
+  dopočítává Křivkové pero), `SubPath` (body, `closed`, `op` = začátek komponenty a její operace jako v PSD, chybí =
+  patří k předchozí komponentě; `fillRule`), `VectorPath` (id, název, `kind` saved / work). Data jsou neměnná – každá
+  úprava vrací novou cestu. Úseky jako kubické Bézierovy křivky (`segment`, `bezier`, `splitBezier` – de Casteljau),
+  `insertPoint` (tvar se nezmění), `removePoint`, `flattenSubpath`, `nearestOnPath` (48 vzorků + půlení intervalu),
+  `hitAnchor`, `pathBounds`, `mapPoint` / `mapSubpath` (transformace obrazu), `setHandle` (hladký bod otočí protější
+  úchyt se zachováním délky, Alt bod zlomí), `symmetricHandles`, `retractHandles`, `curvatureHandles` (tečna od
+  předchozího k dalšímu bodu, délky třetinou vzdáleností – Catmull-Rom → Bézier), `components`, `nextPathName`,
+  `constrain45`, `sanitizePaths` (data z projektu).
+- core/paths/fit.ts: `fitCurve` – Schneiderovo proložení bodů kubickými křivkami s max. chybou (Newton-Raphson
+  reparametrizace, dělení v bodě největší chyby, uzavřená křivka s hladkým spojem). `traceMask` – obrysy masky po
+  hranách pixelů (orientované hrany, na křížení se zatáčí doprava, kolineární body pryč); `maskToSubpaths` – obrys
+  navzorkovaný po 1 px (včetně vrcholů), ostré rohy (úhel ≥ 55° v okně podle tolerance, lokální maximum) dělí obrys na
+  úseky proložené zvlášť, takže obdélník má přesné rohy; všechny obrysy jedna komponenta s even-odd (díry).
+- core/paths/raster.ts: `toPath2D` (s převodem bodů do obrazovky), `pathToCanvas` – komponenty se vyplní každá
+  zvlášť (otevřené jako uzavřené, bez vyhlazení prahem 128) a složí operací (source-over / destination-out /
+  destination-in / xor; první komponenta odečtení / průnik = nic), `pathToSelection`, `drawPathThumb` (náhled panelu).
+- core/paths/pathOps.ts: `makeSelectionFromPath` (prolnutí, operace s výběrem), `workPathFromSelection`, `fillPath`
+  (do vrstvy barvou; do masky / kanálu jasem: destination-out pokrytí + lighter jas × pokrytí), `strokePath` – `DabStroke`
+  velikosti dokumentu s aktuálním štětcem (tvar, dynamika), stopa po lomené čáře, simulovaný tlak = sinus po délce.
+- Dokument: `paths`, `activePathId`, `DocChange { kind: 'paths' }`, stav v `captureState` / snímcích / duplikátu;
+  `PathsCommand` (cesty a aktivní cesta před / po). imageOps `mapPaths` – velikost obrazu a plátna, otočení,
+  převrácení, oříznutí, otočení o libovolný úhel i perspektivní oříznutí (homografie bodů i úchytů).
+- Editor: `pathSelection` (vybrané body `podcesta:bod`, stav pohledu), `setPaths` / `updatePath` (krok historie),
+  `previewPath` + `commitPaths` (tažení bez historie, krok po puštění), `pathForDrawing` (aktivní cesta, jinak nová
+  pracovní – nahradí starou), `setActivePath`. Renderer kreslí obrys aktivní cesty (s pomocnými prvky).
+- tools/paths: `pathShared` – vykreslení bodů (prázdné / plné čtverečky) a úchytů vybraných bodů a sousedů, obdélník
+  výběru, `DirectSelectController` (zásah úchyt → bod → úsek → obdélník; tažení zakřiveného úseku posune úchyty
+  podle vlivu B₁(t), B₂(t) normovaného Σ B², takže bod pod kurzorem jde s ním; rovný úsek posune oba body; Delete,
+  šipky). `PenTools` – společný základ (rozpracovaná podcesta, krok na každý klik, Ctrl = Přímý výběr, Enter / Esc /
+  Backspace, ověření po zpět), Pero (rohový / hladký bod, Alt, Shift, uzavření, navázání na konec – podcesta se otočí,
+  automatické přidání / odebrání, gumová čára), Volné pero (`fitCurve` s tolerancí v px obrazovky), Křivkové pero
+  (body `auto`, dvojklik / Alt rohový, tažení bodu, náhled dalšího úseku). `PathSelectTools` – Přímý výběr, Výběr cesty
+  (podcesta = všechny body vybrané; zásah obrysem nebo bodem v mnohoúhelníku, Alt kopie, operace komponent v liště),
+  kotevní nástroje (Alt přepíná přidat ↔ odebrat). Sdílené volby pera `penSettings` (operace, auto přidat, gumová čára,
+  tolerance); režim jen *Cesta* (Tvar / Pixely v 0.42).
+- Panel Cesty (ui/PathsPanel.ts) a akce `app/pathActions.ts`: nová, uložit (přejmenováním), duplikovat, smazat,
+  vytvořit výběr (dialog) / načíst jako výběr (`Ctrl+Enter`), pracovní cesta z výběru (tolerance), vyplnit (obsah,
+  krytí, prolnutí, vyhlazení), obtáhnout (štětec / tužka / guma, tlak), skrýt cestu (`Ctrl+Shift+H`). Náhledy se při
+  tažení jen překreslí, řádky se staví znovu při změně seznamu.
+- Projekt: `paths` v manifestu (JSON, načtení přes `sanitizePaths`). PSD (io/psdPaths.ts): `savedPaths` a `workPath`
+  ↔ podcesty (uzel `[vstup, kotva, výstup]` v px, `linked` = hladký, `operation` = začátek komponenty, fill rule);
+  názvy jen ASCII (omezení ag-psd) – diakritika se odstraní.
+- Testy: dělení křivky, vložení / odebrání bodu, zásah, ohraničení, úchyty (hladký, zlomený, křivkové pero), komponenty,
+  posun / mazání bodů, `sanitizePaths`, proložení kružnice a přímky, obrysy s dírou, obdélník z výběru s přesnými rohy,
+  PSD tam a zpět. E2e (35 kontrol): pero (uzavření, hladký bod, Shift, Backspace, zpět, navázání, auto přidat / odebrat),
+  Ctrl+Enter, Přímý výběr (bod, úsek, obdélník + šipka), Výběr cesty (posun, Alt kopie, Delete), kotevní nástroje,
+  přejmenování v panelu, volné a křivkové pero, vyplnit / obtáhnout, výběr → cesta, projekt a PSD tam a zpět, otočení
+  obrazu.
+
 
 Úplný soupis toho, co chybí, rozdělený do fází 0.36–0.60, je v [plan.md](./plan.md) – další fáze vycházejí z něj.

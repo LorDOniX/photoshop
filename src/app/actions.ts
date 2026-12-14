@@ -1,5 +1,6 @@
 import { adjustmentActions, editAdjustmentLayer } from './adjustments';
 import { channelActions } from './channelActions';
+import { pathActions } from './pathActions';
 import { editBlendingOptions } from './blendingOptions';
 import { editFillLayer, fillLayerActions } from './fillLayers';
 import { filterActions } from './filters';
@@ -1014,6 +1015,7 @@ export function registerActions(editor: Editor, app: AppContext): void {
   editor.actions.register(...adjustmentActions(editor, canAdjust, () => true), ...fillLayerActions(editor, () => true));
   editor.actions.register(...filterActions(editor));
   editor.actions.register(...channelActions(editor));
+  editor.actions.register(...pathActions(editor));
   editor.actions.register({
     id: 'layer.editContent',
     label: 'Upravit obsah vrstvy…',

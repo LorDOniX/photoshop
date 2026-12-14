@@ -5,6 +5,7 @@ import { canvasBytes, type Command } from './History';
 import { ImageDocument } from './ImageDocument';
 import { Layer } from './Layer';
 import type { Guide } from './guides';
+import type { VectorPath } from './paths/path';
 import type { SelectionMask } from './selection/SelectionMask';
 import type { Slice } from './slices';
 import { getTextData, setTextData } from './text';
@@ -25,6 +26,8 @@ export interface DocContent {
   slices: readonly Slice[];
   /** Alfa kanály (i rychlá maska). */
   channels: AlphaChannel[];
+  /** Cesty (neměnná data – stačí reference). */
+  paths: readonly VectorPath[];
 }
 
 export interface Snapshot {
@@ -66,6 +69,7 @@ export function liveContent(doc: ImageDocument): DocContent {
     guides: doc.guides,
     slices: doc.slices,
     channels: [...doc.channels],
+    paths: doc.paths,
   };
 }
 
@@ -86,6 +90,7 @@ export function applyContent(doc: ImageDocument, c: DocContent): void {
   doc.setGuides(c.guides);
   doc.setSlices(c.slices);
   doc.setChannels(c.channels);
+  doc.setPaths(c.paths ?? []);
 }
 
 /** Obnovení snímku jako krok historie. */
@@ -148,5 +153,6 @@ export function duplicateDocument(doc: ImageDocument, mergedOnly: boolean, flatt
   out.setSlices(doc.slices);
   // Alfa kanály se kopírují vždy (jako Photoshop), rychlá maska ne.
   out.setChannels(doc.channels.filter((c) => !c.quick).map((c) => cloneChannel(c, true)));
+  out.setPaths(doc.paths);
   return out;
 }

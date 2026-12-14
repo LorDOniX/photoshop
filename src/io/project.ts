@@ -1,4 +1,6 @@
 import type { Guide } from '../core/guides';
+import { createId } from '../core/id';
+import { sanitizePaths, type VectorPath } from '../core/paths/path';
 import { clipSlices, newSlice } from '../core/slices';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createCanvas, get2d } from '../core/canvas';
@@ -49,6 +51,8 @@ interface ProjectManifest {
   guides?: Guide[];
   /** Uživatelské řezy (automatické se dopočítají). */
   slices?: Array<{ x: number; y: number; width: number; height: number; name?: string }>;
+  /** Vektorové cesty (panel Cesty) – body v px dokumentu. */
+  paths?: VectorPath[];
   /** Alfa kanály a rychlá maska (PNG s hodnotou v alfě, přes celý dokument). */
   channels?: Array<{ id: string; name: string; file: string; quick?: boolean } & Partial<ChannelOptions>>;
 }
@@ -147,6 +151,7 @@ export async function saveProject(doc: ImageDocument): Promise<Blob> {
     ...(patterns.length ? { patterns } : {}),
     ...(doc.guides.length ? { guides: doc.guides.map((g) => ({ dir: g.dir, pos: g.pos })) } : {}),
     ...(channels.length ? { channels } : {}),
+    ...(doc.paths.length ? { paths: [...doc.paths] } : {}),
     ...(doc.slices.length ? { slices: doc.slices.map(({ x, y, width, height, name }) => ({ x, y, width, height, ...(name ? { name } : {}) })) } : {}),
   };
   files['project.json'] = strToU8(JSON.stringify(manifest, null, 2));
@@ -215,6 +220,7 @@ export async function loadProject(data: ArrayBuffer): Promise<ImageDocument> {
     doc.insertChannel(new AlphaChannel(manifest.width, manifest.height, { id: cm.id, name: String(cm.name ?? 'Alfa'), quick: !!cm.quick, visible: !!cm.quick, overlayColor, overlayOpacity, selectedAreas: !!selectedAreas }, data));
   }
   doc.setActive(manifest.activeLayerId);
+  doc.setPaths(sanitizePaths(manifest.paths, createId));
   doc.guides = (manifest.guides ?? []).filter((g) => (g.dir === 'h' || g.dir === 'v') && Number.isFinite(g.pos));
   doc.slices = clipSlices(
     (manifest.slices ?? []).filter((s) => [s.x, s.y, s.width, s.height].every(Number.isFinite)).map((s) => newSlice(s, typeof s.name === 'string' ? s.name : undefined)),

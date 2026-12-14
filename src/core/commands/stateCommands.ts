@@ -1,6 +1,7 @@
 import { canvasBytes, type Command } from '../History';
 import type { Guide } from '../guides';
 import type { Slice } from '../slices';
+import type { VectorPath } from '../paths/path';
 import type { DocState, ImageDocument, LayerState } from '../ImageDocument';
 
 /**
@@ -77,6 +78,29 @@ export class GuidesCommand implements Command {
 
   undo(): void {
     this.doc.setGuides(this.before);
+  }
+}
+
+/** Změna cest (nová, úprava bodů, smazání, přejmenování…). */
+export class PathsCommand implements Command {
+  constructor(
+    private readonly doc: ImageDocument,
+    private readonly before: readonly VectorPath[],
+    private readonly after: readonly VectorPath[],
+    readonly label: string,
+    /** Aktivní cesta po kroku (při zpět se vrátí předchozí). */
+    private readonly activeAfter: string | null = doc.activePathId,
+    private readonly activeBefore: string | null = doc.activePathId,
+  ) {}
+
+  do(): void {
+    this.doc.setPaths(this.after);
+    this.doc.setActivePath(this.activeAfter);
+  }
+
+  undo(): void {
+    this.doc.setPaths(this.before);
+    this.doc.setActivePath(this.activeBefore);
   }
 }
 

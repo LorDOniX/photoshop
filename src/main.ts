@@ -23,6 +23,8 @@ import { PerspectiveCropTool } from './tools/PerspectiveCropTool';
 import { MoveTool } from './tools/MoveTool';
 import { HandTool, ZoomTool } from './tools/NavigationTools';
 import { createPlaceholderTools } from './tools/PlaceholderTools';
+import { AnchorAddTool, AnchorConvertTool, AnchorDeleteTool, DirectSelectTool, PathSelectTool } from './tools/paths/PathSelectTools';
+import { CurvaturePenTool, FreeformPenTool, PenTool } from './tools/paths/PenTools';
 import { StampTool } from './tools/StampTool';
 import { PatchTool } from './tools/PatchTool';
 import { BackgroundEraserTool } from './tools/BackgroundEraserTool';
@@ -48,7 +50,8 @@ import { HistoryPanel } from './ui/HistoryPanel';
 import { LayersPanel } from './ui/LayersPanel';
 import { MenuBar } from './ui/MenuBar';
 import { ChannelsPanel, channelViewActions } from './ui/ChannelsPanel';
-import { createPathsPanel, createSwatchesPanel } from './ui/MiscPanels';
+import { createSwatchesPanel } from './ui/MiscPanels';
+import { PathsPanel } from './ui/PathsPanel';
 import { OptionsBar } from './ui/OptionsBar';
 import { Toolbar } from './ui/Toolbar';
 import { confirmDialog, showMessage } from './ui/dialogs';
@@ -116,6 +119,14 @@ editor.tools.register(
   sliceSelectTool,
   new TransformTool(editor),
   new ZoomTool(editor),
+  new PenTool(editor),
+  new FreeformPenTool(editor),
+  new CurvaturePenTool(editor),
+  new AnchorAddTool(editor),
+  new AnchorDeleteTool(editor),
+  new AnchorConvertTool(editor),
+  new PathSelectTool(editor),
+  new DirectSelectTool(editor),
   ...createPlaceholderTools(),
 );
 
@@ -231,7 +242,7 @@ const textPanel = new TextPanel(editor, textTool);
 const layersGroup = new TabbedPanel(editor.actions, [
   { id: 'layers', title: 'Vrstvy', element: new LayersPanel(editor, { row: menus.layerContext, mask: menus.maskContext }, prefs.layersPanel, (p) => savePreferences({ layersPanel: p })).element, menu: menus.panels.layers },
   { id: 'channels', title: 'Kanály', element: channelsPanel.element, menu: menus.panels.channels },
-  { id: 'paths', title: 'Cesty', element: createPathsPanel(), menu: menus.panels.paths },
+  { id: 'paths', title: 'Cesty', element: new PathsPanel(editor).element, menu: menus.panels.paths },
   { id: 'brush', title: 'Štětec', element: brushPanel.element, menu: menus.panels.brush, onShow: () => brushPanel.update() },
   { id: 'text', title: 'Text', element: textPanel.element, onShow: () => textPanel.update() },
 ]);

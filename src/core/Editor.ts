@@ -10,7 +10,8 @@ import {
   type PaintTargetKind,
 } from './commands/layerCommands';
 import { SetSelectionCommand } from './commands/selectionCommands';
-import { DocStateCommand, GuidesCommand, LayerStateCommand, SlicesCommand } from './commands/stateCommands';
+import { DocStateCommand, GuidesCommand, LayerStateCommand, PathsCommand, SlicesCommand } from './commands/stateCommands';
+import { WORK_PATH_NAME, type VectorPath } from './paths/path';
 import { DEFAULT_GRID, gridStep, snapPoint, snapRectOffset, type GridSettings, type Guide, type SnapTargets } from './guides';
 import type { Slice } from './slices';
 import { clipRect, cloneCanvas, createCanvas, get2d, unionRect, type Rect } from './canvas';
@@ -263,6 +264,7 @@ export class Editor extends Emitter<EditorEvents> {
     }
     this.session = next;
     this.maskTarget = false;
+    this.pathSelection.clear();
     if (next.view) Object.assign(this.viewport, next.view);
     else if (this.viewport.width > 0) this.viewport.fit(next.doc.width, next.doc.height, false);
     this.bindDocument();
@@ -471,6 +473,58 @@ export class Editor extends Emitter<EditorEvents> {
 
   clearSlices(): void {
     if (this.doc.slices.length) this.setSlices([], 'Smazat řezy');
+  }
+
+  // ---- cesty (0.41) ----
+
+  /**
+   * Vybrané kotevní body aktivní cesty (klíč `podcesta:bod`) – Přímý výběr a Výběr cesty. Stav pohledu (ne historie),
+   * nástroje ho po změně cesty ověřují.
+   */
+  pathSelection = new Set<string>();
+
+  /** Nové cesty dokumentu jako krok historie (`active` = aktivní cesta po kroku). */
+  setPaths(paths: readonly VectorPath[], label: string, active: string | null = this.doc.activePathId): void {
+    if (paths === this.doc.paths && active === this.doc.activePathId) return;
+    this.execute(new PathsCommand(this.doc, this.doc.paths, paths, label, active, this.doc.activePathId));
+  }
+
+  /** Nahradí jednu cestu (stejné id) jako krok historie. */
+  updatePath(path: VectorPath, label: string): void {
+    this.setPaths(
+      this.doc.paths.map((p) => (p.id === path.id ? path : p)),
+      label,
+    );
+  }
+
+  /** Průběžná změna cesty (tažení) bez historie – krok zapíše `commitPaths`. */
+  previewPath(path: VectorPath): void {
+    this.doc.setPaths(this.doc.paths.map((p) => (p.id === path.id ? path : p)));
+  }
+
+  /** Zapíše průběžné změny cest od stavu `before` jako jeden krok historie. */
+  commitPaths(before: readonly VectorPath[], activeBefore: string | null, label: string): void {
+    if (before === this.doc.paths && activeBefore === this.doc.activePathId) return;
+    this.history.push(new PathsCommand(this.doc, before, this.doc.paths, label, this.doc.activePathId, activeBefore));
+  }
+
+  /**
+   * Cesta, do které kreslí pero: aktivní, jinak nová prázdná pracovní cesta (nahradí dosavadní pracovní, jako
+   * Photoshop). Mění dokument bez historie – krok zapíše `commitPaths`.
+   */
+  pathForDrawing(): VectorPath {
+    const active = this.doc.activePath;
+    if (active) return active;
+    const work: VectorPath = { id: createId(), name: WORK_PATH_NAME, kind: 'work', subpaths: [] };
+    this.doc.setPaths([...this.doc.paths.filter((p) => p.kind !== 'work'), work]);
+    this.doc.setActivePath(work.id);
+    this.pathSelection.clear();
+    return work;
+  }
+
+  setActivePath(id: string | null): void {
+    if (id !== this.doc.activePathId) this.pathSelection.clear();
+    this.doc.setActivePath(id);
   }
 
   /** Nová vodítka jako krok historie. */

@@ -318,7 +318,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
         'layers.thumbsByDocument',
       ],
       channels: ['channel.new', 'channel.duplicate', 'channel.delete', '-', 'channel.options', '-', 'channel.loadSelection', 'channel.saveSelection', '-', 'select.quickMaskOptions'],
-      paths: [todo('Nová cesta'), todo('Smazat cestu'), todo('Vytvořit výběr')],
+      paths: ['path.new', 'path.save', 'path.duplicate', 'path.delete', '-', 'path.makeSelection', 'path.fromSelection', '-', 'path.fill', 'path.stroke', '-', 'path.deselect'],
     },
   };
 }

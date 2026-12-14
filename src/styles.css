@@ -1837,3 +1837,14 @@ input.brush-value {
   background: var(--text);
   border-color: var(--text);
 }
+
+/* ---- panel Cesty (0.41) ---- */
+.path-list {
+  min-height: 60px;
+}
+.path-row .thumb {
+  margin-left: 4px;
+}
+.layer-name.work-path {
+  font-style: italic;
+}

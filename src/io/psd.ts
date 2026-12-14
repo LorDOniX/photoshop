@@ -35,6 +35,9 @@ import { clipSlices, newSlice, numberedSlices } from '../core/slices';
 import { flattenDocument } from '../render/composite';
 import { AlphaChannel, canvasFromValues, channelValues } from '../core/channels';
 import { appendAlphaChannels, readAlphaChannels } from './psdChannels';
+import { psdPathName, subpathsFromPsd, subpathsToPsd } from './psdPaths';
+import { createId } from '../core/id';
+import { nextPathName, WORK_PATH_NAME, type VectorPath } from '../core/paths/path';
 
 /*
  * Otevírání a ukládání PSD přes knihovnu ag-psd (načítá se až při použití – velký modul).
@@ -874,6 +877,10 @@ export async function loadPsd(buffer: ArrayBuffer): Promise<PsdImport> {
   readChannels(buffer, psd, doc, (text) => warnings.add(text));
   doc.setActive(doc.layers.filter((l) => !l.isGroup).at(-1)?.id ?? null);
   doc.guides = (psd.imageResources?.gridAndGuidesInformation?.guides ?? []).map((g) => ({ dir: g.direction === 'vertical' ? 'v' : 'h', pos: g.location }));
+  // Cesty: uložené a pracovní (vektorové masky vrstev zatím ne).
+  const savedPaths = (psd.imageResources?.savedPaths ?? []).map((sp): VectorPath => ({ id: createId(), name: sp.name || nextPathName([]), kind: 'saved', subpaths: subpathsFromPsd(sp.paths ?? []) }));
+  const workSubpaths = subpathsFromPsd(psd.imageResources?.workPath?.paths ?? []);
+  doc.setPaths(workSubpaths.length ? [{ id: createId(), name: WORK_PATH_NAME, kind: 'work', subpaths: workSubpaths }, ...savedPaths] : savedPaths);
   // Řezy: jen uživatelské (automatické si editor dopočítá).
   doc.slices = clipSlices(
     (psd.imageResources?.slices?.[0]?.slices ?? [])
@@ -1016,6 +1023,16 @@ export async function savePsd(doc: ImageDocument): Promise<Blob> {
           })),
         },
       ],
+    };
+  }
+  // Cesty (názvy jen ASCII – omezení ag-psd).
+  const saved = doc.paths.filter((p) => p.kind === 'saved');
+  const work = doc.paths.find((p) => p.kind === 'work');
+  if (saved.length || work?.subpaths.length) {
+    psd.imageResources = {
+      ...psd.imageResources,
+      ...(saved.length ? { savedPaths: saved.map((p) => ({ name: psdPathName(p.name), paths: subpathsToPsd(p.subpaths) })) } : {}),
+      ...(work?.subpaths.length ? { workPath: { paths: subpathsToPsd(work.subpaths) } } : {}),
     };
   }
   // Vzorky použité ve stylech (i vestavěné – Photoshop je nezná).

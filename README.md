@@ -38,6 +38,10 @@ mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic ned
 | Obdélníkový/eliptický výběr / Laso / Kouzelná hůlka, Rychlý výběr | M / L / W (skupinu rozbalí pravé tlačítko na ikoně) |
 | Oříznutí, Perspektivní oříznutí (Enter = oříznout, Esc = zrušit) | C |
 | Řez, Výběr řezu (ve skupině s Oříznutím) / smazat vybraný řez / posun po pixelech | C / Delete / šipky (Shift = 10 px) |
+| Pero, Volné pero, Křivkové pero, Přidat / Odstranit / Převést bod | P (skupinu rozbalí pravé tlačítko na ikoně) |
+| Pero: ukončit / uzavřít / smazat poslední bod / dočasně Přímý výběr | Enter nebo Esc / klik na první bod / Backspace / Ctrl |
+| Výběr cesty, Přímý výběr / smazat / posun po pixelech | A / Delete / šipky (Shift = 10 px) |
+| Načíst cestu jako výběr / skrýt cestu | `Ctrl+Enter` / `Ctrl+Shift+H` |
 | Režim výběru | Shift = přidat, Alt = odečíst, Shift+Alt = průnik |
 | Posun vybraných pixelů / duplikát / po pixelech | Přesun + tažení ve výběru / Alt + tažení / šipky (Shift = 10 px) |
 | Přesun: vybrat vrstvu pod kurzorem | Ctrl + klik (nebo volba *Automatický výběr*) |
@@ -218,7 +222,25 @@ jezdce *Tato vrstva* (které pixely vrstvy jsou vidět) a *Podkladová vrstva* (
 rozdělí jezdec na dvě poloviny a mezi nimi se vrstva prolíná postupně, dvojklik vrátí celý rozsah. Změny jsou vidět
 hned, OK je jeden krok historie.
 
-**Kanály:** panel Kanály ukazuje RGB a jednotlivé barevné kanály s náhledy (`Ctrl+2` = RGB, `Ctrl+3` / `4` / `5` =
+**Cesty a pero:** *Pero* (P) – klik přidá rohový bod, tažení hladký bod s úchyty (Alt během tažení bod zlomí, Shift
+= po 45°), klik na první bod podcestu uzavře, Enter / Esc kreslení ukončí, Backspace smaže poslední bod; klik na koncový
+bod otevřené podcesty na ni naváže. S volbou *Automaticky přidat / odebrat* klik na úsek přidá bod a klik na bod ho
+odebere; *Gumová čára* ukazuje další úsek za kurzorem. *Volné pero* proloží tah myší křivkami (*Tolerance* v px
+obrazovky, konec u začátku cestu uzavře). *Křivkové pero* klade body s automatickými úchyty – křivka vede hladce přes
+body; Alt nebo dvojklik = rohový bod, tažení bodu ho posune, klik na úsek přidá bod. *Přidat / Odstranit kotevní bod*
+a *Převést bod* (klik na hladký bod = rohový, tažení z bodu = nové úchyty, tažení úchytu ho odpojí). *Přímý výběr* (A)
+vybírá body (Shift = přidat, obdélníkem), táhne body, úchyty (Alt = zlomit bod) i úseky (křivku ohne, rovný úsek
+posune), Delete maže body, šipky posouvají. *Výběr cesty* (A) vybírá celé podcesty (klik dovnitř nebo na obrys,
+obdélník), táhne je (Alt = kopie), maže a v liště mění jejich operaci (Sjednotit / Odečíst / Průnik / Vyloučit – platí
+pro výběr i vyplnění). Ctrl s perem nebo kotevními nástroji dočasně přepne na Přímý výběr. **Panel Cesty**: pero kreslí
+do aktivní cesty, bez ní do *Pracovní cesty* (kurzívou, nová nahradí starou); dvojklik na název přejmenuje (pracovní
+cestu tím uloží), klik do prázdna cestu skryje. Patička: *Vyplnit* barvou popředí a *Obtáhnout* štětcem (Alt = dialog
+s obsahem, krytím, prolnutím / nástrojem a simulací tlaku), *Načíst jako výběr* (i Ctrl+klik na cestu, se Shift /
+Alt přidat / odečíst), *Pracovní cesta z výběru* (Alt = tolerance), *Nová*, *Smazat*; nabídka ≡ má i *Vytvořit
+výběr…* s prolnutím a operací. Cesty se transformují s obrazem (velikost, plátno, otočení, oříznutí) a ukládají do
+projektu i PSD (uložené i pracovní cesta; názvy v PSD bez diakritiky).
+
+ RGB a jednotlivé barevné kanály s náhledy (`Ctrl+2` = RGB, `Ctrl+3` / `4` / `5` =
 červený / zelený / modrý). Klik na barevný kanál ho zobrazí šedě, Shift+klik nebo oko přidá / ubere další (zobrazí se
 barevně). Zobrazení jednoho kanálu je jen pohled – kreslí se dál do celé vrstvy. **Alfa kanály** (ikona listu v patičce,
 nabídka ≡ panelu): *Nový*, *Duplikovat* (i barevný kanál – vznikne alfa kanál z jeho hodnot), *Smazat* (i přetažením

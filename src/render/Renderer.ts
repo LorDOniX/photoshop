@@ -1,6 +1,7 @@
 import { createCanvas, get2d, unionRect, type Rect } from '../core/canvas';
 import type { Editor } from '../core/Editor';
 import { gridLines, gridStep } from '../core/guides';
+import { toPath2D } from '../core/paths/raster';
 import { numberedSlices, sliceLabel, type NumberedSlice, type Slice } from '../core/slices';
 import { outlinePath } from '../core/selection/raster';
 import { ChannelView } from './channelView';
@@ -233,7 +234,20 @@ export class Renderer {
     this.drawSlices(ctx);
     if (o.extras && o.selectionEdges) this.drawSelection(ctx, dpr);
     this.drawGuides(ctx);
+    if (o.extras) this.drawActivePath(ctx);
     this.editor.activeTool?.drawOverlay?.(ctx, this.editor);
+  }
+
+  /** Obrys aktivní cesty (1 px na obrazovce, otevřené podcesty se nezavírají). */
+  private drawActivePath(ctx: CanvasRenderingContext2D): void {
+    const path = this.editor.doc.activePath;
+    if (!path?.subpaths.length) return;
+    const vp = this.editor.viewport;
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#2a7de1';
+    ctx.stroke(toPath2D(path.subpaths, (x, y) => vp.toScreen(x, y)));
+    ctx.restore();
   }
 
   private numbered: { slices: readonly Slice[]; w: number; h: number; list: NumberedSlice[] } | null = null;

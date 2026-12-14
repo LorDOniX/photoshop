@@ -100,7 +100,3 @@ export function createSwatchesPanel(editor: Editor): HTMLElement {
   render();
   return element;
 }
-
-export function createPathsPanel(): HTMLElement {
-  return h('div', { class: 'placeholder-panel' }, h('p', { class: 'muted note' }, 'Žádné cesty – připravujeme'));
-}

@@ -2,6 +2,7 @@ import type { Rect } from './canvas';
 import type { AlphaChannel } from './channels';
 import { Emitter } from './Emitter';
 import type { Guide } from './guides';
+import type { VectorPath } from './paths/path';
 import { Layer, type LayerProps } from './Layer';
 import type { SelectionMask } from './selection/SelectionMask';
 import type { Slice } from './slices';
@@ -21,7 +22,9 @@ export type DocChange =
   /** Seznam alfa kanálů nebo jejich vlastnosti (název, viditelnost, barva překryvu). */
   | { kind: 'channels' }
   /** Pixely alfa kanálu (`rect` v souřadnicích dokumentu). */
-  | { kind: 'channelPixels'; id: string; rect?: Rect };
+  | { kind: 'channelPixels'; id: string; rect?: Rect }
+  /** Cesty (seznam, tvar) nebo aktivní cesta – nemění pixely. */
+  | { kind: 'paths' };
 
 /**
  * Dokument = rozměry plátna + seznam vrstev (index 0 = nejspodnější) + výběr.
@@ -40,6 +43,10 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
   slices: readonly Slice[] = [];
   /** Alfa kanály (shora dolů jako v panelu Kanály), na konci případně rychlá maska. Viz core/channels.ts. */
   channels: AlphaChannel[] = [];
+  /** Cesty (panel Cesty) – neměnná data, mění se celé pole (viz core/paths/path.ts). */
+  paths: readonly VectorPath[] = [];
+  /** Cesta zobrazená na plátně a upravovaná nástroji cest (stav pohledu, ne historie). */
+  activePathId: string | null = null;
   /** Zvyšuje se při každé změně – slouží k invalidaci cache (vzorkování pixelů apod.). */
   version = 0;
 
@@ -66,6 +73,24 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
     if (guides === this.guides) return;
     this.guides = guides;
     this.emit('change', { kind: 'guides' });
+  }
+
+  setPaths(paths: readonly VectorPath[]): void {
+    if (paths === this.paths) return;
+    this.paths = paths;
+    if (this.activePathId && !paths.some((p) => p.id === this.activePathId)) this.activePathId = null;
+    this.emit('change', { kind: 'paths' });
+  }
+
+  get activePath(): VectorPath | null {
+    return this.paths.find((p) => p.id === this.activePathId) ?? null;
+  }
+
+  setActivePath(id: string | null): void {
+    const next = id && this.paths.some((p) => p.id === id) ? id : null;
+    if (next === this.activePathId) return;
+    this.activePathId = next;
+    this.emit('change', { kind: 'paths' });
   }
 
   setSlices(slices: readonly Slice[]): void {
@@ -252,6 +277,7 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
       layers: new Map([...this.layers, ...this.channels].map((l) => [l.id, captureLayer(l)])),
       guides: this.guides,
       slices: this.slices,
+      paths: this.paths,
     };
   }
 
@@ -261,6 +287,7 @@ export class ImageDocument extends Emitter<{ change: DocChange }> {
     this.setSelection(state.selection);
     if (state.guides) this.setGuides(state.guides);
     if (state.slices) this.setSlices(state.slices);
+    if (state.paths) this.setPaths(state.paths);
   }
 }
 
@@ -281,6 +308,8 @@ export interface DocState {
   guides?: readonly Guide[];
   /** Řezy po operaci (chybí = beze změny). */
   slices?: readonly Slice[];
+  /** Cesty po operaci (chybí = beze změny). */
+  paths?: readonly VectorPath[];
 }
 
 export function captureLayer(layer: Layer): LayerState {

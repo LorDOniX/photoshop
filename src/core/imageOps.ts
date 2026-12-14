@@ -5,6 +5,7 @@ import { straightenCropSize } from './measure';
 import { flipSlices, offsetSlices, rotateSlices, scaleSlices } from './slices';
 import { transformLayerState, warpCanvas } from './transform/render';
 import { multiply, polygonArea, project, quadToQuad, rectToQuad, type Quad } from './transform/perspective';
+import { mapSubpath, type Pt, type VectorPath } from './paths/path';
 import { maskToCanvas, rasterizeMask } from './selection/raster';
 import type { SelectionMask } from './selection/SelectionMask';
 import type { Bounds } from './selection/SelectionMask';
@@ -31,6 +32,11 @@ function mapLayers(doc: ImageDocument, fn: (s: LayerState) => LayerState): Map<s
     out.set(l.id, { canvas: l.canvas, mask: s.canvas, x: s.x, y: s.y });
   }
   return out;
+}
+
+/** Cesty dokumentu převedené zobrazením bodů (stejně jako pixely). */
+function mapPaths(doc: ImageDocument, f: (p: Pt) => Pt): readonly VectorPath[] {
+  return doc.paths.map((p) => ({ ...p, subpaths: p.subpaths.map((s) => mapSubpath(s, f)) }));
 }
 
 /** Nakreslí zdroj do nového plátna dané velikosti. */
@@ -74,6 +80,7 @@ export function resizeImage(doc: ImageDocument, width: number, height: number, s
     height,
     layers,
     guides: scaleGuides(doc.guides, sx, sy),
+    paths: mapPaths(doc, (p) => ({ x: p.x * sx, y: p.y * sy })),
     slices: scaleSlices(doc.slices, sx, sy, width, height),
     selection: mapSelection(doc.selection, width, height, (ctx, src) => {
       ctx.imageSmoothingEnabled = smooth;
@@ -123,6 +130,7 @@ export function resizeCanvas(doc: ImageDocument, width: number, height: number, 
     selection: mapSelection(doc.selection, width, height, (ctx, src) => ctx.drawImage(src, dx, dy)),
     guides: offsetGuides(doc.guides, dx, dy),
     slices: offsetSlices(doc.slices, dx, dy, width, height),
+    paths: mapPaths(doc, (p) => ({ x: p.x + dx, y: p.y + dy })),
   };
 }
 
@@ -153,6 +161,7 @@ export function rotateDocument(doc: ImageDocument, quarterTurns: 1 | 2 | 3): Doc
     height,
     layers: mapLayers(doc, (s) => ({ canvas: rot(s.canvas), mask: s.mask && rot(s.mask), ...position(s) })),
     guides: rotateGuides(doc.guides, quarterTurns, W, H),
+    paths: mapPaths(doc, (p) => (quarterTurns === 1 ? { x: H - p.y, y: p.x } : quarterTurns === 2 ? { x: W - p.x, y: H - p.y } : { x: p.y, y: W - p.x })),
     slices: rotateSlices(doc.slices, quarterTurns, W, H),
     selection: mapSelection(doc.selection, width, height, (ctx, src) => {
       ctx.translate(width / 2, height / 2);
@@ -176,6 +185,7 @@ export function flipDocument(doc: ImageDocument, axis: 'h' | 'v'): DocState {
     width: W,
     height: H,
     guides: flipGuides(doc.guides, axis, W, H),
+    paths: mapPaths(doc, (p) => (axis === 'h' ? { x: W - p.x, y: p.y } : { x: p.x, y: H - p.y })),
     slices: flipSlices(doc.slices, axis, W, H),
     layers: mapLayers(doc, (s) => ({
       canvas: flip(s.canvas),
@@ -202,6 +212,7 @@ export function cropDocument(doc: ImageDocument, rect: Bounds, deletePixels: boo
     height,
     selection: null,
     guides: offsetGuides(doc.guides, -rect.x, -rect.y),
+    paths: mapPaths(doc, (p) => ({ x: p.x - rect.x, y: p.y - rect.y })),
     slices: offsetSlices(doc.slices, -rect.x, -rect.y, width, height),
     layers: mapLayers(doc, (s) => cropLayer(s, rect, deletePixels)),
   };
@@ -251,6 +262,7 @@ export function rotateDocumentBy(doc: ImageDocument, angle: number, crop: boolea
     height,
     guides: offsetGuides(doc.guides, dx, dy),
     slices: offsetSlices(doc.slices, Math.round(dx), Math.round(dy), width, height),
+    paths: mapPaths(doc, (p) => map(p.x, p.y)),
     layers: mapLayers(doc, (st) => {
       const w = st.canvas.width;
       const h = st.canvas.height;
@@ -311,7 +323,7 @@ export function perspectiveCropDocument(doc: ImageDocument, quad: Quad, width: n
     const mask = s.mask && warpCanvas(s.mask, toLayer, r, downscale);
     return { canvas, mask, x: r.x, y: r.y };
   };
-  return { width, height, selection: null, guides: [], slices: [], layers: mapLayers(doc, warp) };
+  return { width, height, selection: null, guides: [], slices: [], paths: mapPaths(doc, (p) => project(toCrop, p.x, p.y)), layers: mapLayers(doc, warp) };
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
