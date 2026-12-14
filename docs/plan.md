@@ -5,7 +5,7 @@ vezme se první nehotová fáze (pořadí jde na požádání změnit), po dokon
 podrobný popis implementace se jako dosud zapíše do [navrh.md](./navrh.md) a nové zjištění (chybějící věc,
 omezení) se doplní do příslušné kategorie i fáze.
 
-Hotové fáze 0.1–0.39 popisuje [navrh.md](./navrh.md). Původní zadání ([prace.md](./prace.md)) je splněné;
+Hotové fáze 0.1–0.40 popisuje [navrh.md](./navrh.md). Původní zadání ([prace.md](./prace.md)) je splněné;
 zbytek je rozšíření směrem k Photoshopu / Photopea.
 
 Zdroj soupisu (stav po verzi 0.35):
@@ -27,7 +27,7 @@ Velikost: **S** do ~500 řádků, **M** ~500–1500, **L** nad 1500 (podle zkuš
 | ✅ 0.37 | Chybějící režimy prolnutí, Možnosti prolnutí | M–L | – |
 | ✅ 0.38 | Kanály, alfa kanály, uložení / načtení výběru, rychlá maska | L | – |
 | ✅ 0.39 | Transformace: zkosit, zkreslit, perspektiva; perspektivní oříznutí | M | – |
-| 0.40 | Deformace (warp) | M | 0.39 |
+| ✅ 0.40 | Deformace (warp) | M | 0.39 |
 | 0.41 | Cesty a pero, panel Cesty | L | – |
 | 0.42 | Tvary a tvarové vrstvy, vlastní tvary | L | 0.41 |
 | 0.43 | Vektorové masky, vektory v PSD | M | 0.41, 0.42 |
@@ -101,14 +101,17 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 - Výběr → *Předmět* a nástroj *Výběr objektu* (W): automatické vybrání hlavního objektu. Bez modelu jen heuristika
   (GrabCut / hrany); kvalitní varianta potřebuje segmentační model ve workeru (ONNX / WebGPU) – rozhodnout v 0.53.
 
-### D. Transformace → ✅ 0.39, 0.40
-*Zkosit, Zkreslit, Perspektiva, Transformovat znovu a Perspektivní oříznutí hotovo ve verzi 0.39.* Zbývá:
-- *Deformace* (warp): mřížka s úchyty bézierových křivek, předvolby (oblouk, vlajka, vlna, ryba…), i pro výběr.
-- Zjištěno v 0.39: referenční bod transformace (posunutí středu otáčení tažením / mřížkou 3 × 3 v liště), pole
-  zkosení V / H ve stupních; kontextové menu plátna během transformace (přepnutí režimu, otočit / převrátit);
-  transformace propojených a více vybraných vrstev najednou (teď jen aktivní vrstva); ořez průhledných okrajů
-  plátna vrstvy po transformaci; projektivní převzorkování ve workeru (velké vrstvy – náhled je nejbližší soused
-  v hlavním vlákně); perspektivní oříznutí zachovává výběr / vodítka jen zrušením.
+### D. Transformace → ✅ 0.39, ✅ 0.40, 0.45
+*Zkosit, Zkreslit, Perspektiva, Transformovat znovu a Perspektivní oříznutí hotovo ve verzi 0.39; Deformace
+(vlastní síť i 15 předvoleb, i pro výběr), referenční bod a kontextové menu během transformace ve verzi 0.40.* Zbývá:
+- Pole zkosení V / H ve stupních v liště; transformace propojených a více vybraných vrstev najednou (teď jen aktivní
+  vrstva) → 0.45 (spolu s nedestruktivní transformací).
+- Deformace: rozdělení sítě (Photoshop CC – vlastní mřížka 5 × 5 a víc, dělení přidáním čáry), deformace
+  s perspektivou (Perspective Warp); *Transformovat znovu* deformaci neopakuje.
+- Ořez průhledných okrajů plátna vrstvy po transformaci; převzorkování (perspektiva, deformace) ve workeru → 0.58;
+  perspektivní oříznutí zachovává výběr / vodítka jen zrušením.
+- PSD: deformace se v PSD ukládá jen u inteligentních objektů a deformovaného textu – pixely běžné vrstvy ji už
+  obsahují. Parametry deformace z PSD se použijí s IO (0.45) a deformací textu (0.51).
 
 ### E. Vektory → 0.41–0.44
 - Datový model cest (podcesty, kotevní body s úchyty, uzavření), pracovní a uložené cesty.
@@ -193,7 +196,7 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 
 ### O. Výkon → 0.58, 0.59
 - Rychlý výběr ve workeru; úpravy obrazu po pruzích ve více workerech; retušování ve workeru; projektivní
-  převzorkování (0.39) ve workeru.
+  převzorkování (0.39) a deformace (0.40) ve workeru.
 - Předskládání izolovaných skupin (krytí, režim, maska) v mezipaměti složení.
 - Renderer ve WebGL (Další → *Použít WebGL*).
 
@@ -237,11 +240,13 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 - [x] Transformovat znovu (Ctrl+Shift+T).
 - [x] Nástroj Perspektivní oříznutí (čtyři rohy → obdélník).
 
-### 0.40 – Deformace (M)
-- [ ] Mřížka 4 × 4 bodů (bézierová plocha), tažení bodů a úchytů, předvolby tvarů s ohybem.
-- [ ] Deformace vrstvy i výběru; PSD (warp) aspoň pro import.
-- [ ] Transformace – dokončení (zjištěno v 0.39): referenční bod (tažení středu, mřížka 3 × 3), zkosení ve stupních
-      v liště, kontextové menu během transformace, transformace propojených / více vybraných vrstev.
+### ✅ 0.40 – Deformace (M)
+- [x] Mřížka 4 × 4 bodů (bézierová plocha), tažení bodů a úchytů, předvolby tvarů s ohybem.
+- [x] Deformace vrstvy i výběru. PSD: běžné vrstvy mají deformaci už v pixelech; parametry (warp) se převezmou
+      s inteligentními objekty (0.45) a deformací textu (0.51).
+- [x] Transformace – dokončení (zjištěno v 0.39): referenční bod (tažení, mřížka 3 × 3), kontextové menu během
+      transformace (režimy, otočit / převrátit v rozpracované transformaci). Zkosení ve stupních a propojené vrstvy
+      → 0.45.
 
 ### 0.41 – Cesty a pero (L)
 - [ ] Model cest (kotevní body, úchyty, podcesty, uzavření), vykreslení a zásah.
@@ -264,7 +269,9 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
       vrstva úprav (ovládání přímo v panelu), text, inteligentní objekt (po 0.45).
 
 ### 0.45 – Inteligentní objekty (L)
-- [ ] Převést na IO (i více vrstev), vnořený dokument, nedestruktivní transformace.
+- [ ] Převést na IO (i více vrstev), vnořený dokument, nedestruktivní transformace (i deformace z PSD – `warp`
+      vloženého objektu).
+- [ ] Transformace propojených a více vybraných vrstev najednou; pole zkosení H / V ve stupních (zjištěno v 0.39).
 - [ ] Upravit obsah (záložka, uložení aktualizuje vrstvu), Nahradit obsah, Převést na vrstvy.
 - [ ] Projekt a PSD (vložené IO čtení i zápis).
 
@@ -335,7 +342,8 @@ chování s krytím výplně jako Photoshop; režimy štětce *Za* a *Vymazat* c
 
 ### 0.58 – Výkon I (M)
 - [ ] Rychlý výběr ve workeru, úpravy obrazu po pruzích ve více workerech, retušování ve workeru.
-- [ ] Projektivní převzorkování (perspektiva, zkreslení, perspektivní oříznutí z 0.39) ve workeru.
+- [ ] Projektivní převzorkování a deformace (perspektiva, zkreslení, perspektivní oříznutí z 0.39, warp z 0.40)
+      ve workeru.
 
 ### 0.59 – Výkon II (L)
 - [ ] Předskládání izolovaných skupin v mezipaměti složení.

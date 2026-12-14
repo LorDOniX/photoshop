@@ -75,7 +75,7 @@ export class TransformSession {
    */
   apply(t: Transform, preview = false): void {
     this.current = t;
-    this.previewQuality = preview && !!t.quad;
+    this.previewQuality = preview && (!!t.quad || !!t.warp);
     const smooth = !this.previewQuality;
     const { doc } = this.editor;
     if (this.mode === 'selection') {
@@ -95,9 +95,10 @@ export class TransformSession {
 
   /**
    * Transformace jako homografie v souřadnicích dokumentu (rohy zdroje → nové rohy) – pro Transformovat znovu.
-   * Zahrnuje posun, měřítko, otočení, převrácení i zkreslení.
+   * Zahrnuje posun, měřítko, otočení, převrácení i zkreslení; deformaci ne (pak null).
    */
-  get matrix(): Mat3 {
+  get matrix(): Mat3 | null {
+    if (this.current.warp) return null;
     return quadToQuad(sourceQuad(this.initial), sourceQuad(this.current));
   }
 

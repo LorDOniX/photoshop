@@ -94,7 +94,7 @@ export function buildMenus(actions: ActionRegistry): AppMenus {
       'transform.skew',
       'transform.distort',
       'transform.perspective',
-      todo('Deformace'),
+      'transform.warp',
       '-',
       'transform.cw',
       'transform.ccw',

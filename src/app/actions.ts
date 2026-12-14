@@ -533,7 +533,8 @@ export function registerActions(editor: Editor, app: AppContext): void {
       label: 'Volná transformace',
       shortcuts: ['Ctrl+Alt+T'],
       run: () => void transformTool()?.begin(false),
-      isEnabled: hasPixelLayer,
+      isEnabled: canTransformMode,
+      isChecked: () => transformTool()?.currentMode === 'free',
     },
     {
       id: 'select.transform',
@@ -548,14 +549,39 @@ export function registerActions(editor: Editor, app: AppContext): void {
       run: () => void editor.transformAgain(),
       isEnabled: () => !!editor.lastTransform && (editor.lastTransform.selectionOnly ? hasSelection() : hasPixelLayer()),
     },
-    { id: 'transform.skew', label: 'Zkosit', run: () => void transformTool()?.begin(false, 'skew'), isEnabled: canTransformMode },
-    { id: 'transform.distort', label: 'Zkreslit', run: () => void transformTool()?.begin(false, 'distort'), isEnabled: canTransformMode },
-    { id: 'transform.perspective', label: 'Perspektiva', run: () => void transformTool()?.begin(false, 'perspective'), isEnabled: canTransformMode },
-    { id: 'transform.cw', label: 'Otočit o 90° ↻', run: () => editor.transformQuick('cw'), isEnabled: hasPixelLayer },
-    { id: 'transform.ccw', label: 'Otočit o 90° ↺', run: () => editor.transformQuick('ccw'), isEnabled: hasPixelLayer },
-    { id: 'transform.180', label: 'Otočit o 180°', run: () => editor.transformQuick('180'), isEnabled: hasPixelLayer },
-    { id: 'transform.flipH', label: 'Převrátit vodorovně', run: () => editor.transformQuick('flipH'), isEnabled: hasPixelLayer },
-    { id: 'transform.flipV', label: 'Převrátit svisle', run: () => editor.transformQuick('flipV'), isEnabled: hasPixelLayer },
+    ...(
+      [
+        ['transform.skew', 'Zkosit', 'skew'],
+        ['transform.distort', 'Zkreslit', 'distort'],
+        ['transform.perspective', 'Perspektiva', 'perspective'],
+        ['transform.warp', 'Deformace', 'warp'],
+      ] as const
+    ).map(([id, label, mode]) => ({
+      id,
+      label,
+      run: () => void transformTool()?.begin(false, mode),
+      isEnabled: canTransformMode,
+      isChecked: () => transformTool()?.currentMode === mode,
+    })),
+    // Otočit / převrátit: v rozpracované transformaci jen změní její stav, jinak hned jako samostatný krok.
+    ...(
+      [
+        ['transform.cw', 'Otočit o 90° ↻', 'cw'],
+        ['transform.ccw', 'Otočit o 90° ↺', 'ccw'],
+        ['transform.180', 'Otočit o 180°', '180'],
+        ['transform.flipH', 'Převrátit vodorovně', 'flipH'],
+        ['transform.flipV', 'Převrátit svisle', 'flipV'],
+      ] as const
+    ).map(([id, label, kind]) => ({
+      id,
+      label,
+      run: () => {
+        const tt = transformTool();
+        if (tt?.active) tt.quick(kind);
+        else editor.transformQuick(kind);
+      },
+      isEnabled: canTransformMode,
+    })),
 
     // ---- Výběr ----
     { id: 'select.all', label: 'Vše', shortcuts: ['Ctrl+A'], run: () => editor.selectAll() },

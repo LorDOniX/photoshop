@@ -43,7 +43,7 @@ mají v liště voleb štítek „Připravujeme“ a jejich volby zatím nic ned
 | Přesun: vybrat vrstvu pod kurzorem | Ctrl + klik (nebo volba *Automatický výběr*) |
 | Posun obrysu výběru | tažení uvnitř výběru nástrojem výběru, šipky |
 | Upřesnit okraj | `Ctrl+Alt+R` |
-| Volná transformace (Shift = poměr / po 15°, Alt = od středu) | `Ctrl+Alt+T`, Enter / Esc |
+| Volná transformace (Shift = poměr / po 15°, Alt = od referenčního bodu; pravé tlačítko = menu) | `Ctrl+Alt+T`, Enter / Esc |
 | Při volné transformaci: zkreslit / zkosit (strana) / perspektiva (roh) | Ctrl / Ctrl+Shift / Ctrl+Shift+Alt + tažení úchytu |
 | Transformovat znovu | `Ctrl+Shift+T` (v Chromu ji může zabrat prohlížeč – pak Úpravy → Transformovat → Znovu) |
 | Velikost obrazu / Velikost plátna / Ořezat | `Ctrl+Alt+I` / `Ctrl+Alt+C` / `Ctrl+.` |
@@ -370,7 +370,22 @@ roh opačně). Ve volné transformaci stačí držet Ctrl (zkreslit), Ctrl+Shift
 nebo Ctrl+Shift+Alt na rohu (perspektiva). Zkreslený rámeček jde dál posouvat, otáčet a zvětšovat; výsledek se
 převzorkuje projektivně (během tažení rychlý náhled, po puštění plná kvalita). Platí pro vrstvu, vybrané pixely i pro
 Výběr → Transformovat výběr. **Transformovat znovu** (`Ctrl+Shift+T`) zopakuje poslední potvrzenou transformaci
-(i otočení o 90° a převrácení) na aktivní vrstvě nebo výběru.
+(i otočení o 90° a převrácení) na aktivní vrstvě nebo výběru; deformaci neopakuje.
+
+**Referenční bod a menu transformace:** kroužek s křížkem uprostřed rámečku je referenční bod – kolem něj se otáčí
+a od něj mění velikost s Alt. Jde ho přetáhnout (přichytává se) nebo umístit mřížkou 3 × 3 v liště na roh / stranu
+/ střed rámečku. Pravé tlačítko na plátně během transformace otevře menu: přepnutí na Volnou transformaci, Zkosit,
+Zkreslit, Perspektivu nebo Deformaci a otočení o 90° / 180° a převrácení – ty se v rozpracované transformaci jen
+přidají (vše dohromady je pak jeden krok historie).
+
+**Deformace** (Úpravy → Transformovat → Deformace, nebo *Režim* / menu během transformace): obraz se natáhne na
+plochu s mřížkou 3 × 3. Tažení plochy ji ohne v místě kurzoru, rohy (čtverečky) posunou roh i s okolím, kulaté úchyty
+u rohů mění zakřivení okrajů. V liště *Deformace:* jde zvolit předvolbu – Oblouk, Oblouk dolů / nahoru, Klenba,
+Vypouklý, Lastura dolů / nahoru, Vlajka, Vlna, Ryba, Stoupání, Rybí oko, Nafouknout, Zmáčknout, Zkroutit – s orientací
+(vodorovně / svisle), *Ohybem* a zkreslením *H* / *V* v % (−100 až 100); ohyb mění i kosočtverečný úchyt na plátně.
+Tažení plochy nebo rohu předvolbu převede na vlastní deformaci (*Vlastní*), kterou jde dál upravovat. Deformuje se
+vrstva, vybrané pixely i obrys výběru (Výběr → Transformovat výběr → Deformace); s ostatními režimy se kombinuje
+(zkreslený rámeček nese síť s sebou). Během tažení je náhled velkých vrstev v nižším rozlišení, po puštění v plném.
 
 **Perspektivní oříznutí** (ve skupině s Oříznutím, C): tažením se natáhne obdélník, nebo se čtyřmi kliknutími zadají
 rohy; rohy pak jdou posouvat nezávisle (strany posouvají dva rohy, tažení uvnitř celý čtyřúhelník). Čtyřúhelník se

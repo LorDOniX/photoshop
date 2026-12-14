@@ -1,5 +1,6 @@
 import type { Editor } from '../core/Editor';
 import type { IconNode } from '../ui/icons';
+import type { MenuItem } from '../ui/Menu';
 
 export interface ToolPointer {
   /** Souřadnice v dokumentu. */
@@ -44,6 +45,8 @@ export interface Tool {
   drawOverlay?(ctx: CanvasRenderingContext2D, editor: Editor): void;
   /** Kurzor podle místa pod myší (úchyty transformace apod.); null = výchozí `cursor`. */
   cursorAt?(p: ToolPointer): string | null;
+  /** Kontextové menu (pravé tlačítko na plátně); null = žádné. */
+  contextMenu?(p: ToolPointer): MenuItem[] | null;
   /** UI s volbami nástroje zobrazené v horní liště. */
   createOptions?(): ToolOptionsUI;
 }

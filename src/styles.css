@@ -1810,3 +1810,30 @@ input.brush-value {
 .quick-mask-name {
   font-style: italic;
 }
+
+/* Mřížka referenčního bodu transformace (3 × 3) */
+.ref-grid {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 8px);
+  gap: 2px;
+  margin: 0 6px 0 2px;
+  vertical-align: middle;
+}
+
+.ref-grid button {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 1px solid var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ref-grid button:hover {
+  border-color: var(--text);
+}
+
+.ref-grid button.active {
+  background: var(--text);
+  border-color: var(--text);
+}

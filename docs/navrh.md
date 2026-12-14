@@ -899,6 +899,48 @@ Nehotové funkce jsou v UI připravené (zašedlé položky, štítek „Připra
   (30° + 30°), zkreslení vybraných pixelů s výběrem, perspektivní oříznutí klikáním (rozměr, obsah vyplní výsledek,
   zpět) i tažením s Š / V. Výkon: perspektiva vrstvy 2000 × 2000 px ~60 ms náhled, ~110 ms plná kvalita.
 
+## Verze 0.40 – Deformace, referenční bod, menu transformace (hotovo)
+
+- core/transform/warp.ts (čisté, bez DOM): `Warp` = styl (`custom` + 15 předvoleb jako Photoshop), ohyb, zkreslení
+  H / V (−1..1), orientace a u vlastní deformace `mesh` – 16 řídicích bodů bikubické Bézierovy plochy v dokumentu
+  (po řádcích, v pořadí zdroje). `bezierPoint`; `fitMesh` – síť proložená zobrazením v bodech mřížky 4 × 4 (inverze
+  Bernsteinovy matice, předpočítaná Gaussovou eliminací) – převod předvolby na vlastní i výchozí síť ve tvaru rámečku
+  (afinní rámeček přesně, perspektivní v 16 bodech). `dragSurface` – tažení plochy v (u, v): body se posunou úměrně
+  vlivu Bᵢ(u)·Bⱼ(v) / Σ B², takže bod pod kurzorem jde přesně s ním; `moveMeshCorner` (roh + 2 úchyty + vnitřní bod).
+  `presetPoint` – předvolby jako funkce v normovaných souřadnicích rámečku (oblouk = soustředné oblouky v poměru stran
+  s omezením poloměru, zkroucení v poměru stran; ostatní polynomy / sinusy), `presetWarpPoint` přidá orientaci
+  a zkreslení H / V. `warpFunction(t)` – zobrazení zdroje (u, v) → dokument: vlastní síť, nebo předvolba vůči rámečku
+  (`rectToQuad` rohů rámečku, s převrácením). `inverseWarp` (nejbližší vzorek 25 × 25 + Newton s numerickým Jakobiánem)
+  pro zásah do plochy. `warpRender` – plocha rozdělená na buňky ~6 px (náhled 12 px, max. 256 × 256), každá na dva
+  afinní trojúhelníky; rasterizace s přírůstkovými barycentrickými souřadnicemi a rozsahem řádku z hran, vzorek
+  `sampleInto` (vytaženo z `warpImage`, sdílené). Plocha se o ~1,5 px protáhne za okraj (polynom i předvolby platí i tam)
+  – vzorky mimo zdroj jsou průhledné, okraj vyjde vyhlazený bez zvláštního průchodu. Přeložení plochy: později kreslený
+  trojúhelník vyhraje.
+- geometry.ts: `Transform.warp` a `Transform.ref` (referenční bod). `mapPoints` – posun, měřítko i otočení zobrazí stejně
+  střed, rohy, vlastní síť i referenční bod; `rotateTransformTo` a `dragRotate` otáčí kolem `pivot(t)` (referenční bod,
+  jinak střed), Alt při změně velikosti od něj; `dragDistort` přenese síť a referenční bod homografií starých rohů na nové;
+  `sameTransform` porovná i deformaci.
+- render.ts: `renderTransformed` s `warp` → `renderWarp`; náhled plochy nad 1 Mpx se spočítá zmenšený a roztáhne.
+  TransformSession: náhled v rychlé kvalitě i u deformace; `matrix` je u deformace null (Transformovat znovu ji neopakuje,
+  zůstane předchozí transformace).
+- TransformTool: režim `warp` (výběr *Režim*, akce `transform.warp`, Úpravy → Transformovat → Deformace). Při vstupu
+  vznikne vlastní síť ve tvaru rámečku. Zásah: úchyt ohybu (kosočtverec, u předvolby), úchyty a rohy sítě, plocha
+  (`inverseWarp`); tah plochy nebo rohu u předvolby ji převede na vlastní. Lišta se při změně režimu sestaví znovu
+  (`Editor.refreshToolOptions`); v režimu deformace styl, orientace, ohyb / H / V (u Vlastní vypnuté). Překryv: mřížka
+  plochy (okraje a třetiny, mimo režim deformace slabě), úchyty jako ve Photoshopu. Referenční bod: kroužek s křížkem
+  (tažení s přichycením) a mřížka 3 × 3 v liště (`handlePosition` rámečku, střed = bez bodu). `quick` – otočení o 90° /
+  180° kolem referenčního bodu a převrácení (u vlastní sítě se zrcadlí pořadí bodů) uvnitř rozpracované transformace.
+- Kontextové menu nástroje: `Tool.contextMenu?(p)` → CanvasView na pravé tlačítko zavolá `showContextMenu`. Transformace
+  nabízí režimy (zaškrtnutý aktuální – `isChecked`) a otočit / převrátit; akce `transform.cw` … `flipV` v rozpracované
+  transformaci volají `quick`, jinak `Editor.transformQuick` jako dřív.
+- PSD: deformace běžných vrstev je v PSD už v pixelech; parametry `warp` mají jen inteligentní objekty a text (0.45, 0.51).
+- Testy: proložení sítě (afinní přesně, 16 bodů nelineární plochy), tažení plochy, roh sítě, inverze, předvolby (nulový
+  ohyb = identita, oblouk, svislá orientace, vztah k rámečku), transformace sítě s rámečkem (posun, měřítko, otočení,
+  zkreslení), otočení kolem referenčního bodu, vykreslení identické sítě (pixely + vyhlazený přesah). E2e: tah plochy
+  (krok, zpět), roh sítě, předvolba Oblouk (ohyb ±, převod na Vlastní tažením), referenční bod mřížkou i tažením
+  + otočení, kontextové menu (převrácení v rozpracované transformaci, přepnutí na Deformaci, jeden krok), deformace
+  výběru. Výkon (2000 × 2000 px): náhled ~65 ms, plná kvalita ~280 ms (jen po puštění).
+
 ## Plán dalších verzí
 
 Úplný soupis toho, co chybí, rozdělený do fází 0.36–0.60, je v [plan.md](./plan.md) – další fáze vycházejí z něj.

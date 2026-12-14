@@ -4,6 +4,7 @@ import { maskToCanvas } from '../selection/raster';
 import type { SelectionMask } from '../selection/SelectionMask';
 import { boundingBox, sourceQuad, type Transform } from './geometry';
 import { invert, isParallelogram, multiply, polygonArea, rectToQuad, warpImage, type Mat3, type Quad } from './perspective';
+import { warpFunction, warpRender } from './warp';
 
 export interface Piece {
   canvas: HTMLCanvasElement;
@@ -14,9 +15,10 @@ export interface Piece {
 
 /**
  * Vykreslí zdroj s transformací; výsledek má velikost ohraničujícího obdélníku. Obecný čtyřúhelník (perspektiva,
- * zkreslení) se převzorkuje projektivně v JS – `smooth = false` tam znamená rychlý náhled (nejbližší soused).
+ * zkreslení) a deformace se převzorkují v JS – `smooth = false` tam znamená rychlý náhled (nejbližší soused).
  */
 export function renderTransformed(src: HTMLCanvasElement, t: Transform, smooth = true): Piece {
+  if (t.warp) return renderWarp(src, t, smooth);
   if (t.quad) return renderQuad(src, sourceQuad(t), smooth);
   const b = boundingBox(t);
   const canvas = createCanvas(b.width, b.height);
@@ -87,6 +89,35 @@ export function renderQuad(src: HTMLCanvasElement, q: Quad, smooth = true): Piec
   const out = warpImage(pixels, invert(rectToQuad(sw, sh, q)), b.x, b.y, b.width, b.height, smooth);
   ctx.putImageData(new ImageData(out.data as Uint8ClampedArray<ArrayBuffer>, out.width, out.height), 0, 0);
   return { canvas, x: b.x, y: b.y };
+}
+
+/** Náhled deformace větší než tolik pixelů se počítá ve zmenšeném rozlišení. */
+const PREVIEW_PIXELS = 1_000_000;
+
+/**
+ * Deformace (warp): zdroj zobrazený na plochu – viz core/transform/warp.ts. Náhled (`smooth = false`) velké plochy se
+ * spočítá zmenšený a roztáhne (tažení zůstane plynulé); výsledek po puštění je vždy v plném rozlišení.
+ */
+function renderWarp(src: HTMLCanvasElement, t: Transform, smooth: boolean): Piece {
+  const f = warpFunction(t);
+  const area = polygonArea([f(0, 0), f(1, 0), f(1, 1), f(0, 1)]);
+  const k = !smooth && area > PREVIEW_PIXELS ? Math.sqrt(PREVIEW_PIXELS / area) : 1;
+  const scaled = k === 1 ? f : (u: number, v: number) => {
+    const p = f(u, v);
+    return { x: p.x * k, y: p.y * k };
+  };
+  const { img, x, y } = warpRender(sourcePixels(src, src.width, src.height), scaled, smooth);
+  const small = createCanvas(img.width, img.height);
+  get2d(small).putImageData(new ImageData(img.data as Uint8ClampedArray<ArrayBuffer>, img.width, img.height), 0, 0);
+  if (k === 1) return { canvas: small, x, y };
+  // Zpět na velikost dokumentu (poloha a velikost v celých px).
+  const x0 = Math.floor(x / k);
+  const y0 = Math.floor(y / k);
+  const canvas = createCanvas(Math.max(1, Math.ceil((x + img.width) / k) - x0), Math.max(1, Math.ceil((y + img.height) / k) - y0));
+  const ctx = get2d(canvas);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small, x / k - x0, y / k - y0, img.width / k, img.height / k);
+  return { canvas, x: x0, y: y0 };
 }
 
 /**

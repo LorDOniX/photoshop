@@ -4,6 +4,7 @@ import { onPatternsChange } from '../core/patterns';
 import { Renderer } from '../render/Renderer';
 import type { ToolPointer } from '../tools/Tool';
 import { h } from './dom';
+import { showContextMenu } from './Menu';
 import { Rulers } from './Rulers';
 
 function isTyping(target: EventTarget | null): boolean {
@@ -113,7 +114,11 @@ export class CanvasView {
       editor.viewport.zoomAt(gestureZoom * g.scale, g.clientX - rect.left, g.clientY - rect.top);
       editor.notifyView();
     });
-    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const items = editor.activeTool?.contextMenu?.(this.toPointer(e as PointerEvent));
+      if (items?.length) showContextMenu(editor.actions, items, e.clientX, e.clientY);
+    });
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space' && !isTyping(e.target)) {

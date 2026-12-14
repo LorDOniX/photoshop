@@ -142,15 +142,62 @@ export function autoCropSize(q: Quad): { width: number; height: number } {
 }
 
 /**
+ * Zapíše do `out[o..o+3]` pixel zdroje v bodě (u, v) (pixel i má střed v i + 0,5): bilineárně s předem vynásobenou
+ * alfou (mimo zdroj průhledno → měkký okraj), nebo nejbližší soused. Průhledný výsledek nic nezapíše.
+ */
+export function sampleInto(src: Img, u: number, v: number, smooth: boolean, out: Uint8ClampedArray, o: number): void {
+  const sw = src.width;
+  const sh = src.height;
+  const s = src.data;
+  if (!smooth) {
+    const ix = Math.floor(u);
+    const iy = Math.floor(v);
+    if (ix < 0 || iy < 0 || ix >= sw || iy >= sh) return;
+    const i = (iy * sw + ix) * 4;
+    if (!s[i + 3]) return;
+    out[o] = s[i];
+    out[o + 1] = s[i + 1];
+    out[o + 2] = s[i + 2];
+    out[o + 3] = s[i + 3];
+    return;
+  }
+  const fx = u - 0.5;
+  const fy = v - 0.5;
+  const ix = Math.floor(fx);
+  const iy = Math.floor(fy);
+  if (ix < -1 || iy < -1 || ix >= sw || iy >= sh) return;
+  const tx = fx - ix;
+  const ty = fy - iy;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let a = 0;
+  for (let k = 0; k < 4; k++) {
+    const cx = ix + (k & 1);
+    const cy = iy + (k >> 1);
+    if (cx < 0 || cy < 0 || cx >= sw || cy >= sh) continue;
+    const wgt = (k & 1 ? tx : 1 - tx) * (k >> 1 ? ty : 1 - ty);
+    const i = (cy * sw + cx) * 4;
+    const wa = wgt * s[i + 3];
+    r += s[i] * wa;
+    g += s[i + 1] * wa;
+    b += s[i + 2] * wa;
+    a += wa;
+  }
+  if (a <= 0) return;
+  out[o] = r / a;
+  out[o + 1] = g / a;
+  out[o + 2] = b / a;
+  out[o + 3] = a;
+}
+
+/**
  * Projektivní převzorkování. `inv` převádí souřadnice výstupu (dokumentu) na souřadnice zdroje (pixel i má střed
  * v i + 0,5). Výstup má velikost `width × height` a levý horní roh v (`x0`, `y0`). Mimo zdroj je průhledno;
  * `smooth` = bilineární interpolace s předem vynásobenou alfou (měkké okraje), jinak nejbližší soused (náhled).
  */
 export function warpImage(src: Img, inv: Mat3, x0: number, y0: number, width: number, height: number, smooth = true): Img {
   const out = new Uint8ClampedArray(width * height * 4);
-  const sw = src.width;
-  const sh = src.height;
-  const s = src.data;
   const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = inv;
   for (let y = 0; y < height; y++) {
     const py = y0 + y + 0.5;
@@ -161,47 +208,7 @@ export function warpImage(src: Img, inv: Mat3, x0: number, y0: number, width: nu
     let o = y * width * 4;
     for (let x = 0; x < width; x++, o += 4, nx += m0, ny += m3, nw += m6) {
       if (nw <= 1e-12) continue;
-      const u = nx / nw;
-      const v = ny / nw;
-      if (!smooth) {
-        const ix = Math.floor(u);
-        const iy = Math.floor(v);
-        if (ix < 0 || iy < 0 || ix >= sw || iy >= sh) continue;
-        const i = (iy * sw + ix) * 4;
-        out[o] = s[i];
-        out[o + 1] = s[i + 1];
-        out[o + 2] = s[i + 2];
-        out[o + 3] = s[i + 3];
-        continue;
-      }
-      const fx = u - 0.5;
-      const fy = v - 0.5;
-      const ix = Math.floor(fx);
-      const iy = Math.floor(fy);
-      if (ix < -1 || iy < -1 || ix >= sw || iy >= sh) continue;
-      const tx = fx - ix;
-      const ty = fy - iy;
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      let a = 0;
-      for (let k = 0; k < 4; k++) {
-        const cx = ix + (k & 1);
-        const cy = iy + (k >> 1);
-        if (cx < 0 || cy < 0 || cx >= sw || cy >= sh) continue;
-        const wgt = ((k & 1) ? tx : 1 - tx) * ((k >> 1) ? ty : 1 - ty);
-        const i = (cy * sw + cx) * 4;
-        const wa = wgt * s[i + 3];
-        r += s[i] * wa;
-        g += s[i + 1] * wa;
-        b += s[i + 2] * wa;
-        a += wa;
-      }
-      if (a <= 0) continue;
-      out[o] = r / a;
-      out[o + 1] = g / a;
-      out[o + 2] = b / a;
-      out[o + 3] = a;
+      sampleInto(src, nx / nw, ny / nw, smooth, out, o);
     }
   }
   return { data: out, width, height };

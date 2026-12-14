@@ -1,9 +1,11 @@
-import { isConvexQuad, pointInPolygon, type Quad } from './perspective';
+import { isConvexQuad, pointInPolygon, project, quadToQuad, type Quad } from './perspective';
+import type { Warp } from './warp';
 
 /*
  * Volná transformace: obdélník zdroje (sw × sh) se vykreslí se středem (cx, cy), velikostí w × h,
  * otočením `angle` (radiány) a případným převrácením. Zkosení, zkreslení a perspektiva přidají `quad` – rohy
- * rámečku posunuté nezávisle (pak se kreslí projektivně). Geometrie je čistá (bez DOM) a testovatelná.
+ * rámečku posunuté nezávisle (pak se kreslí projektivně), deformace `warp` (předvolba vůči rámečku nebo vlastní
+ * Bézierova plocha). Geometrie je čistá (bez DOM) a testovatelná.
  */
 
 export type { Quad } from './perspective';
@@ -22,6 +24,10 @@ export interface Transform {
    * (cx, cy) středem otáčení a w, h, angle „jmenovité“ hodnoty pro pole v liště.
    */
   quad?: Quad;
+  /** Deformace (Úpravy → Transformovat → Deformace); vlastní síť je v souřadnicích dokumentu. */
+  warp?: Warp;
+  /** Referenční bod (střed otáčení a změny velikosti s Alt); chybí = střed rámečku. */
+  ref?: Point;
 }
 
 export interface Point {
@@ -132,42 +138,54 @@ export function isDistorted(t: Transform): boolean {
   return !!t.quad;
 }
 
-/** Stejná transformace (pro zjištění, jestli se něco změnilo). */
+/** Stejná transformace (pro zjištění, jestli se něco změnilo; referenční bod se nepočítá). */
 export function sameTransform(a: Transform, b: Transform): boolean {
   if (a.flipX !== b.flipX || a.flipY !== b.flipY) return false;
+  if ((a.warp || b.warp) && JSON.stringify(a.warp ?? null) !== JSON.stringify(b.warp ?? null)) return false;
   if (!a.quad && !b.quad) return a.cx === b.cx && a.cy === b.cy && a.w === b.w && a.h === b.h && a.angle === b.angle;
   const ca = corners(a);
   const cb = corners(b);
   return ca.every((p, i) => Math.abs(p.x - cb[i].x) < 1e-9 && Math.abs(p.y - cb[i].y) < 1e-9);
 }
 
+/** Střed otáčení: referenční bod, jinak střed rámečku. */
+export function pivot(t: Transform): Point {
+  return t.ref ?? { x: t.cx, y: t.cy };
+}
+
+/** Stejné zobrazení bodů na všechno, co je v souřadnicích dokumentu (střed, rohy, vlastní síť, referenční bod). */
+function mapPoints(t: Transform, map: (p: Point) => Point): Transform {
+  const c = map({ x: t.cx, y: t.cy });
+  const quad = t.quad && (t.quad.map(map) as Quad);
+  const warp = t.warp?.mesh ? { ...t.warp, mesh: t.warp.mesh.map(map) } : t.warp;
+  const ref = t.ref && map(t.ref);
+  return { ...t, cx: c.x, cy: c.y, quad, warp, ref };
+}
+
 /** Posun o (dx, dy). */
 export function moveTransform(t: Transform, dx: number, dy: number): Transform {
-  const quad = t.quad && (t.quad.map((p) => ({ x: p.x + dx, y: p.y + dy })) as Quad);
-  return { ...t, cx: t.cx + dx, cy: t.cy + dy, quad };
+  return mapPoints(t, (p) => ({ x: p.x + dx, y: p.y + dy }));
 }
 
 /** Změna měřítka kolem bodu `anchor` v osách rámečku (otočených o `angle`). */
 export function scaleTransform(t: Transform, anchor: Point, sx: number, sy: number): Transform {
-  const map = (p: Point) => {
+  const m = mapPoints(t, (p) => {
     const v = rotate({ x: p.x - anchor.x, y: p.y - anchor.y }, -t.angle);
     const r = rotate({ x: v.x * sx, y: v.y * sy }, t.angle);
     return { x: anchor.x + r.x, y: anchor.y + r.y };
-  };
-  const c = map({ x: t.cx, y: t.cy });
-  const quad = t.quad && (t.quad.map(map) as Quad);
-  return { ...t, cx: c.x, cy: c.y, w: Math.max(1, t.w * sx), h: Math.max(1, t.h * sy), quad };
+  });
+  return { ...m, w: Math.max(1, t.w * sx), h: Math.max(1, t.h * sy) };
 }
 
-/** Otočení na úhel `angle` kolem středu (cx, cy). */
+/** Otočení na úhel `angle` kolem referenčního bodu (bez něj kolem středu). */
 export function rotateTransformTo(t: Transform, angle: number): Transform {
-  if (!t.quad) return { ...t, angle };
   const d = angle - t.angle;
-  const quad = t.quad.map((p) => {
-    const r = rotate({ x: p.x - t.cx, y: p.y - t.cy }, d);
-    return { x: t.cx + r.x, y: t.cy + r.y };
-  }) as Quad;
-  return { ...t, angle, quad };
+  const o = pivot(t);
+  const m = mapPoints(t, (p) => {
+    const r = rotate({ x: p.x - o.x, y: p.y - o.y }, d);
+    return { x: o.x + r.x, y: o.y + r.y };
+  });
+  return { ...m, angle, ref: t.ref };
 }
 
 /** Převede transformaci na čtyřúhelník (pro zkosení / zkreslení / perspektivu). */
@@ -232,7 +250,11 @@ export function dragDistort(start: Transform, h: Handle, delta: Point, mode: Dis
   if (!isConvexQuad(q)) return start;
   const cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4;
   const cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
-  return { ...base, cx, cy, quad: q };
+  // Vlastní síť deformace a referenční bod se přenesou stejnou homografií jako rámeček.
+  const hm = quadToQuad(base.quad!, q);
+  const map = (p: Point) => project(hm, p.x, p.y);
+  const warp = base.warp?.mesh ? { ...base.warp, mesh: base.warp.mesh.map(map) } : base.warp;
+  return { ...base, cx, cy, quad: q, warp, ref: base.ref && map(base.ref) };
 }
 
 
@@ -241,7 +263,7 @@ export function dragDistort(start: Transform, h: Handle, delta: Point, mode: Dis
  * `fromCenter` (Alt) mění velikost symetricky kolem středu.
  */
 export function dragHandle(start: Transform, h: Handle, p: Point, keepRatio: boolean, fromCenter: boolean): Transform {
-  if (start.quad) return dragHandleQuad(start, h, p, keepRatio, fromCenter);
+  if (start.quad || start.warp?.mesh || start.ref) return dragHandleQuad(start, h, p, keepRatio, fromCenter);
   const anchorLocal = fromCenter ? { x: 0, y: 0 } : { x: (-h.hx * start.w) / 2, y: (-h.hy * start.h) / 2 };
   const anchor = localToDoc(start, anchorLocal);
   const v = rotate({ x: p.x - anchor.x, y: p.y - anchor.y }, -start.angle);
@@ -258,9 +280,9 @@ export function dragHandle(start: Transform, h: Handle, p: Point, keepRatio: boo
   return { ...start, cx: c.x, cy: c.y, w, h: hh };
 }
 
-/** Změna velikosti zkresleného rámečku: měřítko v osách rámečku od protějšího úchytu (Alt = od středu). */
+/** Změna velikosti zkresleného rámečku: měřítko v osách rámečku od protějšího úchytu (Alt = od referenčního bodu). */
 function dragHandleQuad(start: Transform, h: Handle, p: Point, keepRatio: boolean, fromCenter: boolean): Transform {
-  const anchor = fromCenter ? { x: start.cx, y: start.cy } : handlePosition(start, { hx: -h.hx as Handle['hx'], hy: -h.hy as Handle['hy'] });
+  const anchor = fromCenter ? pivot(start) : handlePosition(start, { hx: -h.hx as Handle['hx'], hy: -h.hy as Handle['hy'] });
   const a = rotate(sub(handlePosition(start, h), anchor), -start.angle);
   const b = rotate(sub(p, anchor), -start.angle);
   const ratio = (from: number, to: number) => (Math.abs(from) < 1e-6 ? 1 : Math.max(0.01, to / from));
@@ -270,10 +292,11 @@ function dragHandleQuad(start: Transform, h: Handle, p: Point, keepRatio: boolea
   return scaleTransform(start, anchor, sx, sy);
 }
 
-/** Otočení tažením kolem středu (Shift = po 15°). */
+/** Otočení tažením kolem referenčního bodu / středu (Shift = po 15°). */
 export function dragRotate(start: Transform, from: Point, to: Point, snap: boolean): Transform {
-  const a0 = Math.atan2(from.y - start.cy, from.x - start.cx);
-  const a1 = Math.atan2(to.y - start.cy, to.x - start.cx);
+  const o = pivot(start);
+  const a0 = Math.atan2(from.y - o.y, from.x - o.x);
+  const a1 = Math.atan2(to.y - o.y, to.x - o.x);
   let angle = start.angle + (a1 - a0);
   if (snap) {
     const step = Math.PI / 12;

@@ -380,6 +380,11 @@ export class Editor extends Emitter<EditorEvents> {
   }
 
 
+  /** Znovu sestaví lištu voleb aktivního nástroje (nástroj změnil režim). */
+  refreshToolOptions(): void {
+    if (this.activeTool) this.emit('tool', this.activeTool);
+  }
+
   setTool(id: string): void {
     const tool = this.tools.get(id);
     if (!tool || tool === this.activeTool) return;
@@ -1283,8 +1288,10 @@ export class Editor extends Emitter<EditorEvents> {
   /** Poslední potvrzená transformace (homografie v souřadnicích dokumentu) pro Úpravy → Transformovat → Znovu. */
   lastTransform: { matrix: Mat3; selectionOnly: boolean } | null = null;
 
+  /** Zapamatuje transformaci pro Transformovat znovu (deformace se neopakuje – zůstane předchozí). */
   rememberTransform(session: TransformSession): void {
-    this.lastTransform = { matrix: session.matrix, selectionOnly: session.mode === 'selection' };
+    const matrix = session.matrix;
+    if (matrix) this.lastTransform = { matrix, selectionOnly: session.mode === 'selection' };
   }
 
   /**
